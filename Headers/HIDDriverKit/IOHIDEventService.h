@@ -1,4 +1,4 @@
-/* iig(DriverKit-400.0.2) generated from IOHIDEventService.iig */
+/* iig(DriverKit-445) generated from IOHIDEventService.iig */
 
 /* IOHIDEventService.iig:1-48 */
 /*

@@ -112,7 +112,97 @@ kern_return_t receive_nspace_resolve_path
 	uint32_t pid,
 	uint32_t op,
 	nspace_path_t path,
-	int *xxx_rdar44371223
+	int *resolve_error
+);
+
+/* Routine vfs_resolve_file */
+#ifdef	mig_external
+mig_external
+#else
+extern
+#endif	/* mig_external */
+MIG_SERVER_ROUTINE
+kern_return_t receive_vfs_resolve_file
+(
+	mach_port_t nspace_handler_port,
+	uint32_t req_id,
+	uint32_t pid,
+	uint32_t op,
+	int64_t offset,
+	int64_t size,
+	nspace_path_t path
+);
+
+/* Routine vfs_resolve_dir */
+#ifdef	mig_external
+mig_external
+#else
+extern
+#endif	/* mig_external */
+MIG_SERVER_ROUTINE
+kern_return_t receive_vfs_resolve_dir
+(
+	mach_port_t nspace_handler_port,
+	uint32_t req_id,
+	uint32_t pid,
+	uint32_t op,
+	nspace_name_t file_name,
+	nspace_path_t path
+);
+
+/* Routine vfs_resolve_file_with_audit_token */
+#ifdef	mig_external
+mig_external
+#else
+extern
+#endif	/* mig_external */
+MIG_SERVER_ROUTINE
+kern_return_t receive_vfs_resolve_file_with_audit_token
+(
+	mach_port_t nspace_handler_port,
+	uint32_t req_id,
+	uint32_t op,
+	int64_t offset,
+	int64_t size,
+	nspace_path_t path,
+	audit_token_t req_atoken,
+	audit_token_t atoken
+);
+
+/* Routine vfs_resolve_dir_with_audit_token */
+#ifdef	mig_external
+mig_external
+#else
+extern
+#endif	/* mig_external */
+MIG_SERVER_ROUTINE
+kern_return_t receive_vfs_resolve_dir_with_audit_token
+(
+	mach_port_t nspace_handler_port,
+	uint32_t req_id,
+	uint32_t op,
+	nspace_name_t file_name,
+	nspace_path_t path,
+	audit_token_t req_atoken,
+	audit_token_t atoken
+);
+
+/* Routine vfs_resolve_reparent_with_audit_token */
+#ifdef	mig_external
+mig_external
+#else
+extern
+#endif	/* mig_external */
+MIG_SERVER_ROUTINE
+kern_return_t receive_vfs_resolve_reparent_with_audit_token
+(
+	mach_port_t nspace_handler_port,
+	uint32_t req_id,
+	uint32_t op,
+	nspace_path_t path,
+	nspace_path_t dest_path,
+	audit_token_t req_atoken,
+	audit_token_t atoken
 );
 
 /* Routine vfs_resolve_file */
@@ -415,7 +505,7 @@ union __RequestUnion__receive_vfs_nspace_subsystem {
 		mach_msg_header_t Head;
 		NDR_record_t NDR;
 		kern_return_t RetCode;
-		int xxx_rdar44371223;
+		int resolve_error;
 	} __Reply__nspace_resolve_path_t __attribute__((unused));
 #ifdef  __MigPackStructs
 #pragma pack(pop)

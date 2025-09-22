@@ -130,8 +130,18 @@ void proc_selfname(char * buf, int size);
 
 /* find a process with a given pid. This comes with a reference which needs to be dropped by proc_rele */
 extern proc_t proc_find(int pid);
-/* find a process with a given process identity */
-extern proc_t proc_find_ident(struct proc_ident const *i);
+/*
+ * Function: proc_find_ident
+ *
+ * Description: Obtain a proc ref from the provided proc_ident.
+ *
+ * Returns:
+ *    - Non-null proc_t on success
+ *    - PROC_NULL on error
+ */
+extern proc_t proc_find_ident(const proc_ident_t i);
+/* find a process with a given audit token */
+extern proc_t proc_find_audit_token(const audit_token_t token);
 /* returns a handle to current process which is referenced. The reference needs to be dropped with proc_rele */
 extern proc_t proc_self(void);
 /* releases the held reference on the process */
@@ -142,6 +152,8 @@ extern int proc_pid(proc_t);
 extern int proc_ppid(proc_t);
 /* returns the original pid of the parent of a given process */
 extern int proc_original_ppid(proc_t);
+/* returns the pid version of the original parent of a given process */
+extern int proc_orig_ppidversion(proc_t);
 /* returns the start time of the given process */
 extern int proc_starttime(proc_t, struct timeval *);
 /* returns whether the given process is on simulated platform */

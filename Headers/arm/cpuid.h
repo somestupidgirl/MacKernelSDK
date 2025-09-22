@@ -158,11 +158,13 @@ typedef union {
 /* M10 e-Core (ARMv8 architecture) */
 #define CPU_PART_THUNDER_M10        0x26
 
-/* H13 e-Core */
-#define CPU_PART_ICESTORM           0x20
+/* H13P e-Core */
+#define CPU_PART_ICESTORM           0x20 /* Prefer CPU_PART_ICESTORM_SICILY. */
+#define CPU_PART_ICESTORM_SICILY    0x20
 
-/* H13 p-Core */
-#define CPU_PART_FIRESTORM          0x21
+/* H13P p-Core */
+#define CPU_PART_FIRESTORM          0x21 /* Prefer CPU_PART_FIRESTORM_SICILY. */
+#define CPU_PART_FIRESTORM_SICILY   0x21
 
 /* H13G e-Core */
 #define CPU_PART_ICESTORM_TONGA     0x22
@@ -178,11 +180,13 @@ typedef union {
 #define CPU_PART_FIRESTORM_JADE_CHOP   0x25
 #define CPU_PART_FIRESTORM_JADE_DIE    0x29
 
-/* H14 e-Core */
-#define CPU_PART_BLIZZARD           0x30
+/* H14P e-Core */
+#define CPU_PART_BLIZZARD           0x30 /* Prefer CPU_PART_BLIZZARD_ELLIS. */
+#define CPU_PART_BLIZZARD_ELLIS     0x30
 
-/* H14 p-Core */
-#define CPU_PART_AVALANCHE          0x31
+/* H14P p-Core */
+#define CPU_PART_AVALANCHE          0x31 /* Prefer CPU_PART_AVALANCHE_ELLIS. */
+#define CPU_PART_AVALANCHE_ELLIS    0x31
 
 /* H14G e-Core */
 #define CPU_PART_BLIZZARD_STATEN    0x32
@@ -241,6 +245,17 @@ typedef union {
 /* H16H Donan p-Core. */
 #define CPU_PART_PCORE_DONAN 0x53
 
+/* H16S Brava S e-Core. */
+#define CPU_PART_ECORE_BRAVA_S 0x54
+
+/* H16S Brava S p-Core. */
+#define CPU_PART_PCORE_BRAVA_S 0x55
+
+/* H16C Brava C e-Core. */
+#define CPU_PART_ECORE_BRAVA_C 0x58
+
+/* H16C Brava C p-Core. */
+#define CPU_PART_PCORE_BRAVA_C 0x59
 
 
 /* H17P Tahiti e-Core. */
@@ -260,6 +275,27 @@ typedef union {
 
 
 
+
+
+/* H18P Thera e-Core. */
+#define CPU_PART_ECORE_THERA 0x70
+
+/* H18P Thera p-Core. */
+#define CPU_PART_PCORE_THERA 0x71
+
+
+
+/* H18P Thera e-Core. */
+#define CPU_PART_ECORE_TILOS 0x7a
+
+/* H18P Thera p-Core. */
+#define CPU_PART_PCORE_TILOS 0x7b
+
+
+
+
+
+
 /* Cache type identification */
 
 /* Supported Cache Types */
@@ -270,6 +306,15 @@ typedef enum {
 	CACHE_WRITE_ALLOCATION,
 	CACHE_UNKNOWN
 } cache_type_t;
+
+#if __ARM_VHE__
+/* Cache register raw values */
+typedef struct {
+	uint64_t clidr_el1;
+	uint64_t ccsidr_el1_inst[7];
+	uint64_t ccsidr_el1_data_or_unified[7];
+} cache_registers_t;
+#endif
 
 typedef struct {
 	boolean_t    c_valid;            /* has this cache info been populated? */
@@ -286,6 +331,10 @@ typedef struct {
 	uint32_t     c_l2size;           /* L2 size, if present */
 	uint32_t     c_bulksize_op;      /* bulk operation size limit. 0 if disabled */
 	uint32_t     c_inner_cache_size; /* inner dache size */
+
+#if __ARM_VHE__
+	cache_registers_t c_registers;   /* cache register raw values for hv_vcpu_capabilities */
+#endif
 } cache_info_t;
 
 typedef struct {
