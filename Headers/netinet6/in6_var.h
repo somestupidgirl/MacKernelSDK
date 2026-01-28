@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2000-2020 Apple Inc. All rights reserved.
+ * Copyright (c) 2000-2023 Apple Inc. All rights reserved.
  *
  * @APPLE_OSREFERENCE_LICENSE_HEADER_START@
  *
@@ -93,10 +93,14 @@
 #ifndef _NETINET6_IN6_VAR_H_
 #define _NETINET6_IN6_VAR_H_
 #include <sys/appleapiopts.h>
+#include <net/if_var.h>
 #include <net/net_kev.h>
 
+#include <sys/protosw.h>
+#include <netinet/in.h>
 #include <netinet6/scope6_var.h>
 #include <sys/kern_event.h>
+#include <sys/protosw.h>
 #include <net/ethernet.h>
 
 /*
@@ -403,9 +407,7 @@ struct kev_in6_data {
 #define SIOCGIFPDSTADDR_IN6     _IOWR('i', 64, struct in6_ifreq)
 #define SIOCGIFAFLAG_IN6        _IOWR('i', 73, struct in6_ifreq)
 
-#define SIOCGDRLST_IN6          _IOWR('i', 74, struct in6_drlist)
-
-#define SIOCGPRLST_IN6          _IOWR('i', 75, struct in6_prlist)
+/* removed: #define SIOCGDRLST_IN6          _IOWR('i', 74, struct in6_drlist) */
 
 #define OSIOCGIFINFO_IN6        _IOWR('i', 108, struct in6_ondireq)
 #define SIOCGIFINFO_IN6         _IOWR('i', 76, struct in6_ondireq)
@@ -455,7 +457,7 @@ struct kev_in6_data {
 #define IN6_IFF_ANYCAST         0x0001  /* anycast address */
 #define IN6_IFF_TENTATIVE       0x0002  /* tentative address */
 #define IN6_IFF_DUPLICATED      0x0004  /* DAD detected duplicate */
-#define IN6_IFF_DETACHED        0x0008  /* may be detached from the link */
+#define IN6_IFF_DETACHED        0x0008  /* XXX Obsolete. May be detached from the link */
 #define IN6_IFF_DEPRECATED      0x0010  /* deprecated address */
 
 /* don't perform DAD on this address (used only at first SIOC* call) */

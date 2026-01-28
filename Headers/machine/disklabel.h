@@ -28,8 +28,10 @@
 #ifndef _BSD_MACHINE_CPU_H_
 #define _BSD_MACHINE_CPU_H_
 
-#if defined (__i386__) || defined(__x86_64__) || defined(__arm64__)
+#if defined (__i386__) || defined(__x86_64__)
 #include "i386/disklabel.h"
+#elif defined (__arm__) || defined (__arm64__)
+#include "arm/disklabel.h"
 #else
 #error architecture not supported
 #endif

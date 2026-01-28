@@ -105,9 +105,7 @@
 #include <IOKit/usb/StandardUSB.h>
 #include <IOKit/usb/IOUSBHostFamilyDefinitions.h>
 
-#ifndef __IOUSBHOSTFAMILY_DEPRECATED
-#define __IOUSBHOSTFAMILY_DEPRECATED
-#endif
+#define __IOUSBHOSTFAMILY_DEPRECATED __kpi_deprecated("Use USBDriverKit")
 
 #pragma mark Typedefs
 
@@ -138,6 +136,34 @@ enum tEndpointType
 
 typedef enum tEndpointType tEndpointType;
 
+enum tEndpointUsageType
+{
+    // these usage types only apply to Interrupt Endpoints
+    kEndpointUsageTypeInterruptPeriodic        = (kIOUSBEndpointDescriptorUsageTypeInterruptPeriodic >> kIOUSBEndpointDescriptorUsageTypePhase),
+    kEndpointUsageTypeInterruptNotification    = (kIOUSBEndpointDescriptorUsageTypeInterruptNotification >> kIOUSBEndpointDescriptorUsageTypePhase),
+    kEndpointUsageTypeInterruptReserved1       = (kIOUSBEndpointDescriptorUsageTypeInterruptReserved1 >> kIOUSBEndpointDescriptorUsageTypePhase),
+    kEndpointUsageTypeInterruptReserved2       = (kIOUSBEndpointDescriptorUsageTypeInterruptReserved2 >> kIOUSBEndpointDescriptorUsageTypePhase),
+    
+    // these usage types only apply to Isochronous Endpoints
+    kEndpointUsageTypeIsocData                 = (kIOUSBEndpointDescriptorUsageTypeIsocData >> kIOUSBEndpointDescriptorUsageTypePhase),
+    kEndpointUsageTypeIsocFeedback             = (kIOUSBEndpointDescriptorUsageTypeIsocFeedback >> kIOUSBEndpointDescriptorUsageTypePhase),
+    kEndpointUsageTypeIsocImplicit             = (kIOUSBEndpointDescriptorUsageTypeIsocImplicit >> kIOUSBEndpointDescriptorUsageTypePhase),
+    kEndpointUsageTypeIsocReserved             = (kIOUSBEndpointDescriptorUsageTypeIsocReserved >> kIOUSBEndpointDescriptorUsageTypePhase)
+};
+
+typedef enum tEndpointUsageType tEndpointUsageType;
+
+enum tEndpointSynchronizationType
+{
+    // these usage types only apply to Isochronous Endpoints
+    kEndpointSynchronizationTypeNone           = (kIOUSBEndpointDescriptorSynchronizationTypeNone >> kIOUSBEndpointDescriptorSynchronizationTypePhase),
+    kEndpointSynchronizationTypeAsynchronous   = (kIOUSBEndpointDescriptorSynchronizationTypeAsynchronous >> kIOUSBEndpointDescriptorSynchronizationTypePhase),
+    kEndpointSynchronizationTypeAdaptive       = (kIOUSBEndpointDescriptorSynchronizationTypeAdaptive >> kIOUSBEndpointDescriptorSynchronizationTypePhase),
+    kEndpointSynchronizationTypeSynchronous    = (kIOUSBEndpointDescriptorSynchronizationTypeSynchronous >> kIOUSBEndpointDescriptorSynchronizationTypePhase)
+};
+
+typedef enum tEndpointSynchronizationType tEndpointSynchronizationType;
+
 enum tDeviceRequestDirection
 {
     kRequestDirectionOut            = (kDeviceRequestDirectionOut >> kDeviceRequestDirectionPhase),
@@ -165,7 +191,7 @@ enum tDeviceRequestRecipient
 
 typedef enum tDeviceRequestRecipient tDeviceRequestRecipient;
 
-inline uint8_t makeDeviceRequestbmRequestType(tDeviceRequestDirection direction, tDeviceRequestType type, tDeviceRequestRecipient recipient)
+static inline uint8_t makeDeviceRequestbmRequestType(tDeviceRequestDirection direction, tDeviceRequestType type, tDeviceRequestRecipient recipient)
 {
     return   ((direction << kDeviceRequestDirectionPhase) & kDeviceRequestDirectionMask)
             | ((type << kDeviceRequestTypePhase) & kDeviceRequestTypeMask)
@@ -213,6 +239,10 @@ enum tInternalUSBHostConnectionSpeed
 #define kUSBHostMessageNonInterruptIsochFrame         iokit_usbhost_msg(0x108)      // 0xe0005108  Apple Internal use only. 
 #define kUSBHostMessageInterfaceAlternateSetting      iokit_usbhost_msg(0x109)      // 0xe0005109  Apple Internal use only.  IOUSBHostInterface -> IOUSBInterface to update interface properties after an alternate setting is selected
 #define kUSBHostMessageDeviceLegacyCapture            iokit_usbhost_msg(0x10A)      // 0xe000510A  Apple Internal use only.  IOUSBHostDevice -> IOUSBDevice to relay user space re-enumeration for capturing/releasing devices
+#define kUSBHostMessageControllerInterrupt            iokit_usbhost_msg(0x10B)      // 0xe000510B  Apple Internal use only.  Source -> AppleUSBHostController to indicate an interrupt is ready for consumption
+#define kUSBHostMessageDeviceIdentify                 iokit_usbhost_msg(0x10C)      // 0xe000510C  Apple Internal use only.  AppleUSBHostPort -> IOUSBHostDevice to trigger the descriptor fetch phase of enumeration
+#define kUSBHostMessageDeviceRegister                 iokit_usbhost_msg(0x10D)      // 0xe000510D  Apple Internal use only.  AppleUSBHostPort -> IOUSBHostDevice to trigger a deferred registerService
+#define kUSBHostMessageDevicePreferredConfigurationChanged iokit_usbhost_msg(0x10E) // 0xe000510E  Apple Internal use only.  IOUSBHostDevice -> clients upon a change in the device's preferred configuration.  Argument is the new preferred configuration value.
 
 // User Message Support
 
@@ -220,6 +250,7 @@ enum tInternalUSBHostConnectionSpeed
 #define kUSBLegacyMessagePortHasBeenResumed           iokit_usblegacy_err_msg(0x0b) // 0xe000400b  Apple Internal use only. Message sent by an IOUSBDevice indicating the completion of a power change on the compatibility service
 #define kUSBHostMessageOvercurrentCondition           iokit_usblegacy_err_msg(0x13) // 0xe0004013  Apple Internal use only.  Message sent to the clients of the device's hub parent, when a device causes an overcurrent condition.  The message argument contains the locationID of the device
 #define kUSBHostMessageNotEnoughPower                 iokit_usblegacy_err_msg(0x14) // 0xe0004014  Apple Internal use only.  Message sent to the clients of the device's hub parent, when a device causes an low power notice to be displayed.  The message argument contains the locationID of the device
+#define kIOUSBHostMessageReallocateExtraCurrent       iokit_usblegacy_err_msg(0x18) // 0xe0004018  Message to ask any clients using extra current to attempt to allocate it some more
 #define kUSBHostMessageEndpointCountExceeded          iokit_usblegacy_err_msg(0x19) // 0xe0004019  Apple Internal use only.  Message sent to a device when endpoints cannot be created because the USB controller ran out of resources
 #define kUSBHostMessageDeviceCountExceeded            iokit_usblegacy_err_msg(0x1a) // 0xe000401a  Apple Internal use only.  Message sent by a hub when a device cannot be enumerated because the USB controller ran out of resources
 #define kUSBHostMessageUnsupportedConfiguration       iokit_usblegacy_err_msg(0x1c) // 0xe000401c  Apple Internal use only.  Message sent to the clients of the device when a device is not supported in the current configuration.  The message argument contains the locationID of the device

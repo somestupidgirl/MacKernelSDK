@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2000-2006 Apple Computer, Inc. All rights reserved.
+ * Copyright (c) 2000-2020 Apple Computer, Inc. All rights reserved.
  *
  * @APPLE_OSREFERENCE_LICENSE_HEADER_START@
  *
@@ -69,6 +69,8 @@
 
 #include <mach/machine/vm_param.h>
 
+
+#include <vm/vm_memtag.h>
 
 #ifndef ASSEMBLER
 #include <mach/vm_types.h>
@@ -161,6 +163,11 @@ mach_vm_round_page_overflow(mach_vm_offset_t in, mach_vm_offset_t *out)
 #define round_page_64(x) (((uint64_t)(x) + PAGE_MASK_64) & ~((uint64_t)PAGE_MASK_64))
 #define trunc_page_64(x) ((uint64_t)(x) & ~((uint64_t)PAGE_MASK_64))
 
+#define round_page_mask_32(x, mask) (((uint32_t)(x) + (mask)) & ~((uint32_t)(mask)))
+#define trunc_page_mask_32(x, mask) ((uint32_t)(x) & ~((uint32_t)(mask)))
+#define round_page_mask_64(x, mask) (((uint64_t)(x) + (mask)) & ~((uint64_t)(mask)))
+#define trunc_page_mask_64(x, mask) ((uint64_t)(x) & ~((uint64_t)(mask)))
+
 /*
  *      Enable the following block to find uses of xxx_32 macros that should
  *      be xxx_64.  These macros only work in C code, not C++.  The resulting
@@ -231,12 +238,13 @@ extern vm_size_t        mem_size;               /* 32-bit size of memory - limit
 extern uint64_t         max_mem;                /* 64-bit size of memory - limited by maxmem */
 
 /*
- * The default pager does not handle 64-bit offsets inside its objects,
- * so this limits the size of anonymous memory objects to 4GB minus 1 page.
+ * The VM compressor pager uses 32-bit page numbers, so this limits the size
+ * of anonymous memory objects to 0xffffffff pages.
  * When we need to allocate a chunk of anonymous memory over that size,
  * we have to allocate more than one chunk.
  */
-#define ANON_MAX_SIZE   0xFFFFF000ULL
+#define ANON_MAX_PAGES   0xFFFFFFFFULL
+#define ANON_MAX_SIZE (ANON_MAX_PAGES << PAGE_SHIFT)
 /*
  * Work-around for <rdar://problem/6626493>
  * Break large anonymous memory areas into 128MB chunks to alleviate
@@ -253,6 +261,7 @@ extern uint64_t         max_mem;                /* 64-bit size of memory - limit
  * core machines with workloads involving video and graphics processing.
  */
 #define MALLOC_MEDIUM_CHUNK_SIZE (8ULL * 1024 * 1024) /* 8 MB */
+
 
 
 extern vm_size_t        page_size;

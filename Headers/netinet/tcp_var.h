@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2000-2019 Apple Inc. All rights reserved.
+ * Copyright (c) 2000-2022 Apple Inc. All rights reserved.
  *
  * @APPLE_OSREFERENCE_LICENSE_HEADER_START@
  *
@@ -104,7 +104,7 @@ struct tcpcb {
 #define TF_REQ_TSTMP    0x00080         /* have/will request timestamps */
 #define TF_RCVD_TSTMP   0x00100         /* a timestamp was received in SYN */
 #define TF_SACK_PERMIT  0x00200         /* other side said I could SACK */
-#define TF_NEEDSYN      0x00400         /* send SYN (implicit state) */
+#define TF_NEEDSYN      0x00400         /* send SYN (implicit state) - unused but needed for backwards compatibility */
 #define TF_NEEDFIN      0x00800         /* send FIN (implicit state) */
 #define TF_NOPUSH       0x01000         /* don't push */
 #define TF_REQ_CC       0x02000         /* have/will request CC */
@@ -291,17 +291,14 @@ struct  tcpstat {
 	u_int32_t       tcps_sack_send_blocks;      /* SACK blocks (options) sent     */
 	u_int32_t       tcps_sack_sboverflow;       /* SACK sendblock overflow   */
 
+	/* RACK related stats */
+	u_int32_t       tcps_rack_recovery_episode; /* RACK recovery episodes */
+	u_int32_t       tcps_rack_reordering_timeout_recovery_episode; /* RACK recovery episodes due to reordering timeout */
+	u_int32_t       tcps_rack_rexmits;          /* RACK rexmit segments   */
+
 	u_int32_t       tcps_bg_rcvtotal;       /* total background packets received */
 	u_int32_t       tcps_rxtfindrop;        /* drop conn after retransmitting FIN */
 	u_int32_t       tcps_fcholdpacket;      /* packets withheld because of flow control */
-
-	/* LRO related stats */
-	u_int32_t       tcps_coalesced_pack;    /* number of coalesced packets */
-	u_int32_t       tcps_flowtbl_full;      /* times flow table was full */
-	u_int32_t       tcps_flowtbl_collision; /* collisions in flow tbl */
-	u_int32_t       tcps_lro_twopack;       /* 2 packets coalesced */
-	u_int32_t       tcps_lro_multpack;      /* 3 or 4 pkts coalesced */
-	u_int32_t       tcps_lro_largepack;     /* 5 or more pkts coalesced */
 
 	u_int32_t       tcps_limited_txt;       /* Limited transmit used */
 	u_int32_t       tcps_early_rexmt;       /* Early retransmit used */
@@ -316,9 +313,9 @@ struct  tcpstat {
 	u_int32_t       tcps_snd_swcsum_bytes;  /* tcp swcksum (outbound), bytes */
 	u_int32_t       tcps_snd6_swcsum;       /* tcp6 swcksum (outbound), packets */
 	u_int32_t       tcps_snd6_swcsum_bytes; /* tcp6 swcksum (outbound), bytes */
-	u_int32_t       tcps_msg_unopkts;       /* unordered packet on TCP msg stream */
-	u_int32_t       tcps_msg_unoappendfail; /* failed to append unordered pkt */
-	u_int32_t       tcps_msg_sndwaithipri; /* send is waiting for high priority data */
+	u_int32_t       tcps_unused_1;
+	u_int32_t       tcps_unused_2;
+	u_int32_t       tcps_unused_3;
 
 	/* MPTCP Related stats */
 	u_int32_t       tcps_invalid_mpcap;     /* Invalid MPTCP capable opts */
@@ -376,13 +373,18 @@ struct  tcpstat {
 	u_int32_t       tcps_probe_if;          /* probe packets after interface availability */
 	u_int32_t       tcps_probe_if_conflict; /* Can't send probe packets for interface */
 
-	u_int32_t       tcps_ecn_client_setup;  /* Attempted ECN setup from client side */
-	u_int32_t       tcps_ecn_server_setup;  /* Attempted ECN setup from server side */
-	u_int32_t       tcps_ecn_server_success; /* server-side connection negotiated ECN */
+	u_int32_t       tcps_ecn_client_setup;    /* Attempted ECN setup from client side */
+	u_int32_t       tcps_ecn_server_setup;    /* Attempted ECN setup from server side */
+	u_int32_t       tcps_ecn_server_success;  /* server-side connection negotiated ECN */
+	u_int32_t       tcps_ecn_ace_syn_not_ect; /* received AccECN SYN packet with Not-ECT */
+	u_int32_t       tcps_ecn_ace_syn_ect1;    /* received AccECN SYN packet with ECT1 */
+	u_int32_t       tcps_ecn_ace_syn_ect0;    /* received AccECN SYN packet with ECT0 */
+	u_int32_t       tcps_ecn_ace_syn_ce;      /* received AccECN SYN packet with CE */
 	u_int32_t       tcps_ecn_lost_synack;   /* Lost SYN-ACK with ECN setup */
 	u_int32_t       tcps_ecn_lost_syn;      /* Lost SYN with ECN setup */
 	u_int32_t       tcps_ecn_not_supported; /* Server did not support ECN setup */
 	u_int32_t       tcps_ecn_recv_ce;       /* Received CE from the network */
+	u_int32_t       tcps_ecn_ace_recv_ce;   /* CE count received in ACE field */
 	u_int32_t       tcps_ecn_conn_recv_ce;  /* Number of connections received CE atleast once */
 	u_int32_t       tcps_ecn_conn_recv_ece; /* Number of connections received ECE atleast once */
 	u_int32_t       tcps_ecn_conn_plnoce;   /* Number of connections that received no CE and sufferred packet loss */
@@ -462,6 +464,8 @@ struct  tcpstat {
 	u_int32_t       tcps_ka_offload_drops;  /* Keep alive drops for timeout reported by firmware */
 
 	u_int32_t       tcps_mptcp_triggered_cell;      /* Total number of times an MPTCP-connection triggered cell bringup */
+
+	u_int32_t       tcps_fin_timeout_drops;
 };
 
 
@@ -498,7 +502,6 @@ struct  xtcpcb {
 	u_quad_t        xt_alignment_hack;
 };
 
-#if !CONFIG_EMBEDDED
 
 struct  xtcpcb64 {
 	u_int32_t               xt_len;
@@ -579,7 +582,6 @@ struct  xtcpcb64 {
 	u_quad_t                xt_alignment_hack;
 };
 
-#endif /* !CONFIG_EMBEDDED */
 
 
 #pragma pack()

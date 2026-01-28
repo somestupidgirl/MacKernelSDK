@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2000-2013 Apple Inc. All rights reserved.
+ * Copyright (c) 2000-2022 Apple Inc. All rights reserved.
  *
  * @APPLE_OSREFERENCE_LICENSE_HEADER_START@
  *
@@ -106,27 +106,75 @@
  * which was documented to use FREAD/FWRITE, continues to work.
  */
 #if !defined(_POSIX_C_SOURCE) || defined(_DARWIN_C_SOURCE)
-#define FREAD           0x0001
-#define FWRITE          0x0002
+#define FREAD           0x00000001
+#define FWRITE          0x00000002
 #endif
-#define O_NONBLOCK      0x0004          /* no delay */
-#define O_APPEND        0x0008          /* set append mode */
+#define O_NONBLOCK      0x00000004      /* no delay */
+#define O_APPEND        0x00000008      /* set append mode */
 
 #include <sys/_types/_o_sync.h>
 
 #if !defined(_POSIX_C_SOURCE) || defined(_DARWIN_C_SOURCE)
-#define O_SHLOCK        0x0010          /* open with shared file lock */
-#define O_EXLOCK        0x0020          /* open with exclusive file lock */
-#define O_ASYNC         0x0040          /* signal pgrp when data ready */
+#define O_SHLOCK        0x00000010      /* open with shared file lock */
+#define O_EXLOCK        0x00000020      /* open with exclusive file lock */
+#define O_ASYNC         0x00000040      /* signal pgrp when data ready */
 #define O_FSYNC         O_SYNC          /* source compatibility: do not use */
-#define O_NOFOLLOW  0x0100      /* don't follow symlinks */
+#define O_NOFOLLOW      0x00000100      /* don't follow symlinks */
 #endif /* (_POSIX_C_SOURCE && !_DARWIN_C_SOURCE) */
-#define O_CREAT         0x0200          /* create if nonexistant */
-#define O_TRUNC         0x0400          /* truncate to zero length */
-#define O_EXCL          0x0800          /* error if already exists */
-#define FMARK           0x1000          /* mark during gc() */
-#define FDEFER          0x2000          /* defer for next gc pass */
-#define FHASLOCK        0x4000          /* descriptor holds advisory lock */
+#define O_CREAT         0x00000200      /* create if nonexistant */
+#define O_TRUNC         0x00000400      /* truncate to zero length */
+#define O_EXCL          0x00000800      /* error if already exists */
+#define FMARK           0x00001000      /* mark during gc() */
+#define FDEFER          0x00002000      /* defer for next gc pass */
+#define FWASLOCKED      0x00004000      /* has or has had an advisory fcntl lock */
+#define FHASLOCK        FWASLOCKED      /* obsolete compatibility name */
+
+#if !defined(_POSIX_C_SOURCE) || defined(_DARWIN_C_SOURCE)
+#define O_EVTONLY       0x00008000      /* descriptor requested for event notifications only */
+#endif
+
+#define FWASWRITTEN     0x00010000      /* descriptor was written */
+
+#define O_NOCTTY        0x00020000      /* don't assign controlling terminal */
+
+#define FNOCACHE        0x00040000      /* fcntl(F_NOCACHE, 1) */
+#define FNORDAHEAD      0x00080000      /* fcntl(F_RDAHEAD, 0) */
+
+#if __DARWIN_C_LEVEL >= 200809L
+#define O_DIRECTORY     0x00100000
+#endif
+
+#if !defined(_POSIX_C_SOURCE) || defined(_DARWIN_C_SOURCE)
+#define O_SYMLINK       0x00200000      /* allow open of a symlink */
+#endif
+
+//      O_DSYNC         0x00400000      /* synch I/O data integrity */
+#include <sys/_types/_o_dsync.h>
+
+#define FNODIRECT       0x00800000      /* fcntl(F_NODIRECT, 1) */
+
+#if __DARWIN_C_LEVEL >= 200809L
+#define O_CLOEXEC       0x01000000      /* implicitly set FD_CLOEXEC */
+#endif
+
+#define FENCRYPTED      0x02000000
+#define FSINGLE_WRITER  0x04000000      /* fcntl(F_SINGLE_WRITER, 1) */
+#define O_CLOFORK       0x08000000      /* implicitly set FD_CLOFORK */
+#define FUNENCRYPTED    0x10000000
+
+#if __DARWIN_C_LEVEL >= __DARWIN_C_FULL
+#define O_NOFOLLOW_ANY  0x20000000      /* no symlinks allowed in path */
+#endif
+
+#if __DARWIN_C_LEVEL >= 200809L
+#define O_EXEC          0x40000000               /* open file for execute only */
+#define O_SEARCH        (O_EXEC | O_DIRECTORY)   /* open directory for search only */
+#endif
+
+#define FEXEC           O_EXEC
+#define FSEARCH         FEXEC
+
+/* End of File status flags (fileglob::fg_flag) */
 
 #if __DARWIN_C_LEVEL >= 200809L
 /*
@@ -144,54 +192,29 @@
 #if __DARWIN_C_LEVEL >= __DARWIN_C_FULL
 #define AT_REALDEV              0x0200  /* Return real device inodes resides on for fstatat(2) */
 #define AT_FDONLY               0x0400  /* Use only the fd and Ignore the path for fstatat(2) */
+#define AT_SYMLINK_NOFOLLOW_ANY 0x0800  /* Path should not contain any symlinks */
 #endif
 #endif
 
 #if !defined(_POSIX_C_SOURCE) || defined(_DARWIN_C_SOURCE)
-#define O_EVTONLY       0x8000          /* descriptor requested for event notifications only */
-#endif
-
-#define FWASWRITTEN     0x10000         /* descriptor was written */
-
-#define O_NOCTTY        0x20000         /* don't assign controlling terminal */
-
-#define FNOCACHE        0x40000         /* fcntl(F_NOCACHE, 1) */
-#define FNORDAHEAD      0x80000         /* fcntl(F_RDAHEAD, 0) */
-
-#if !defined(_POSIX_C_SOURCE) || defined(_DARWIN_C_SOURCE)
-#define O_DIRECTORY     0x100000
-#define O_SYMLINK       0x200000        /* allow open of a symlink */
-#endif
-
-#include <sys/_types/_o_dsync.h>
-
-#define FNODIRECT       0x800000        /* fcntl(F_NODIRECT, 1) */
-
-#if __DARWIN_C_LEVEL >= 200809L
-#define O_CLOEXEC       0x1000000       /* implicitly set FD_CLOEXEC */
-#endif
-
-#define FENCRYPTED      0x2000000
-
-#define FSINGLE_WRITER  0x4000000       /* fcntl(F_SINGLE_WRITER, 1) */
-
-#define O_CLOFORK       0x8000000       /* implicitly set FD_CLOFORK */
-
-#define FUNENCRYPTED    0x10000000
-
 /* Data Protection Flags */
-#if !defined(_POSIX_C_SOURCE) || defined(_DARWIN_C_SOURCE)
 #define O_DP_GETRAWENCRYPTED    0x0001
 #define O_DP_GETRAWUNENCRYPTED  0x0002
+#define O_DP_AUTHENTICATE       0x0004
+
+/* Descriptor value for openat_authenticated_np() to skip authentication with another fd */
+#define AUTH_OPEN_NOAUTHFD      -1
 #endif
 
 
 /* convert from open() flags to/from fflags; convert O_RD/WR to FREAD/FWRITE */
-#define FFLAGS(oflags)  ((oflags) + 1)
-#define OFLAGS(fflags)  ((fflags) - 1)
+/* O_EXEC turns off FREAD/FWRITE */
+#define FFLAGS(oflags)  (((oflags) & O_EXEC) ? ((oflags) & ~(O_ACCMODE)) : ((oflags) + 1))
+/* There is no way to convey a lack of O_RDONLY but the presence of O_EXEC means that */
+#define OFLAGS(fflags)  (((fflags) & FEXEC) ? ((fflags) & ~(O_ACCMODE)) : ((fflags) - 1))
 
 /* bits to save after open */
-#define FMASK           (FREAD|FWRITE|FAPPEND|FASYNC|FFSYNC|FFDSYNC|FNONBLOCK)
+#define FMASK           (FREAD|FWRITE|FAPPEND|FASYNC|FFSYNC|FFDSYNC|FNONBLOCK|FEXEC)
 /* bits settable by fcntl(F_SETFL, ...) */
 #define FCNTLFLAGS      (FAPPEND|FASYNC|FFSYNC|FFDSYNC|FNONBLOCK)
 
@@ -242,7 +265,7 @@
 #define F_FLUSH_DATA    40
 #define F_CHKCLEAN      41              /* Used for regression test */
 #define F_PREALLOCATE   42              /* Preallocate storage */
-#define F_SETSIZE       43              /* Truncate a file without zeroing space */
+#define F_SETSIZE       43              /* Truncate a file. Equivalent to calling truncate(2) */
 #define F_RDADVISE      44              /* Issue an advisory read async with no copy to user */
 #define F_RDAHEAD       45              /* turn read ahead off/on for this fd */
 /*
@@ -271,7 +294,13 @@
 
 #define F_LOG2PHYS_EXT  65              /* file offset to device offset, extended */
 
-#define F_GETLKPID              66              /* get record locking information, per-process */
+#define F_GETLKPID              66      /* See man fcntl(2) F_GETLK
+	                                 * Similar to F_GETLK but in addition l_pid is treated as an input parameter
+	                                 * which is used as a matching value when searching locks on the file
+	                                 * so that only locks owned by the process with pid l_pid are returned.
+	                                 * However, any flock(2) type lock will also be found with the returned value
+	                                 * of l_pid set to -1 (as with F_GETLK).
+	                                 */
 
 /* See F_DUPFD_CLOEXEC below for 67 */
 
@@ -299,6 +328,14 @@
 
 #define F_BARRIERFSYNC          85      /* fsync + issue barrier to drive */
 
+#if __DARWIN_C_LEVEL >= __DARWIN_C_FULL
+#define F_OFD_SETLK             90      /* Acquire or release open file description lock */
+#define F_OFD_SETLKW            91      /* (as F_OFD_SETLK but blocking if conflicting lock) */
+#define F_OFD_GETLK             92      /* Examine OFD lock */
+
+#define F_OFD_SETLKWTIMEOUT     93      /* (as F_OFD_SETLKW but return if timeout) */
+#endif
+
 
 #define F_ADDFILESIGS_RETURN    97      /* Add signature from same file, return end offset in structure on success */
 #define F_CHECK_LV              98      /* Check if Library Validation allows this Mach-O file to be mapped into the calling process */
@@ -307,9 +344,25 @@
 
 #define F_TRIM_ACTIVE_FILE      100     /* Trim an active file */
 
-#define F_SPECULATIVE_READ     101      /* Synchronous advisory read fcntl for regular and compressed file */
+#define F_SPECULATIVE_READ      101     /* Asynchronous advisory read fcntl for regular and compressed file */
 
-#define F_GETPATH_NOFIRMLINK       102              /* return the full path without firmlinks of the fd */
+#define F_GETPATH_NOFIRMLINK    102     /* return the full path without firmlinks of the fd */
+
+#define F_ADDFILESIGS_INFO      103     /* Add signature from same file, return information */
+#define F_ADDFILESUPPL          104     /* Add supplemental signature from same file with fd reference to original */
+#define F_GETSIGSINFO           105     /* Look up code signature information attached to a file or slice */
+
+#define F_SETLEASE              106      /* Acquire or release lease */
+#define F_GETLEASE              107      /* Retrieve lease information */
+
+#define F_SETLEASE_ARG(t, oc)   ((t) | ((oc) << 2))
+
+
+#define F_TRANSFEREXTENTS       110      /* Transfer allocated extents beyond leof to a different file */
+
+#define F_ATTRIBUTION_TAG       111      /* Based on flags, query/set/delete a file's attribution tag */
+
+#define F_ADDSIGS_MAIN_BINARY   113             /* add detached signatures for main binary -- development only */
 
 // FS-specific fcntl()'s numbers begin at 0x00010000 and go up
 #define FCNTL_FS_SPECIFIC_BASE  0x00010000
@@ -334,6 +387,8 @@
 #define F_WAKE1_SAFE    0x100           /* its safe to only wake one waiter */
 #define F_ABORT         0x200           /* lock attempt aborted (force umount) */
 #define F_OFD_LOCK      0x400           /* Use "OFD" semantics for lock */
+#define F_TRANSFER      0x800           /* Transfer the lock to new proc */
+#define F_CONFINED      0x1000          /* fileglob cannot leave curproc */
 
 
 /*
@@ -353,6 +408,7 @@
 
 #define F_ALLOCATECONTIG  0x00000002    /* allocate contigious space */
 #define F_ALLOCATEALL     0x00000004    /* allocate all requested space or no space at all */
+#define F_ALLOCATEPERSIST 0x00000008    /* do not free space upon close(2) */
 
 /* Position Modes (fst_posmode) for F_PREALLOCATE */
 
@@ -401,47 +457,23 @@ struct radvisory {
 
 #pragma pack()
 
-
-typedef struct user32_fcodeblobs {
-	user32_addr_t   f_cd_hash;
-	user32_size_t   f_hash_size;
-	user32_addr_t   f_cd_buffer;
-	user32_size_t   f_cd_size;
-	user32_addr_t   f_out_size;
-	int             f_arch;
-} user32_fcodeblobs_t;
-
-/* LP64 version of fcodeblobs */
-typedef struct user64_fcodeblobs {
-	user64_addr_t   f_cd_hash;
-	user64_size_t   f_hash_size;
-	user64_addr_t   f_cd_buffer;
-	user64_size_t   f_cd_size;
-	user64_addr_t   f_out_size;
-	int             f_arch;
-	int             __padding;
-} user64_fcodeblobs_t;
-
-/* kernel version of fcodeblobs */
-typedef struct user_fcodeblobs {
-	user_addr_t     f_cd_hash;
-	user_size_t     f_hash_size;
-	user_addr_t     f_cd_buffer;
-	user_size_t     f_cd_size;
-	user_addr_t     f_out_size;
-	int             f_arch;
-} user_fcodeblobs_t;
-
 /*
  * detached code signatures data type -
  * information passed by user to system used by F_ADDSIGS and F_ADDFILESIGS.
  * F_ADDFILESIGS is a shortcut for files that contain their own signature and
  * doesn't require mapping of the file in order to load the signature.
  */
+#define USER_FSIGNATURES_CDHASH_LEN 20
 typedef struct fsignatures {
 	off_t           fs_file_start;
 	void            *fs_blob_start;
 	size_t          fs_blob_size;
+
+	/* The following fields are only applicable to F_ADDFILESIGS_INFO (64bit only). */
+	/* Prior to F_ADDFILESIGS_INFO, this struct ended after fs_blob_size. */
+	size_t          fs_fsignatures_size;// input: size of this struct (for compatibility)
+	char            fs_cdhash[USER_FSIGNATURES_CDHASH_LEN];     // output: cdhash
+	int             fs_hash_type;// output: hash algorithm type for cdhash
 } fsignatures_t;
 /* LP64 version of fsignatures.  all pointers
  * grow when we're dealing with a 64-bit process.
@@ -460,7 +492,33 @@ typedef struct user_fsignatures {
 	                                /* F_ADDFILESIGS: offset of signature */
 	                                /*                in Mach-O image     */
 	user_size_t     fs_blob_size;   /* size of signature blob             */
+
+	/* The following fields are only applicable to F_ADDFILESIGS_INFO. */
+	/* Prior to F_ADDFILESIGS_INFO, this struct ended after fs_blob_size. */
+	user_size_t     fs_fsignatures_size;// input: size of this struct (for compatibility)
+	char            fs_cdhash[USER_FSIGNATURES_CDHASH_LEN];     // output: cdhash
+	int             fs_hash_type;//output: hash algorithm type for cdhash
 } user_fsignatures_t;
+
+typedef struct fsupplement {
+	off_t           fs_file_start;   /* offset of Mach-O image in FAT file  */
+	off_t           fs_blob_start;   /* offset of signature in Mach-O image */
+	size_t          fs_blob_size;    /* signature blob size                 */
+	int             fs_orig_fd;      /* address of original image           */
+} fsupplement_t;
+
+/* LP64 version of fsupplement.
+ * Supplements are not supported for 32 bit.
+ * WARNING - keep in sync with fsupplement.
+ */
+
+typedef struct user_fsupplement {
+	off_t           fs_file_start;   /* offset of Mach-O image in FAT file  */
+	off_t           fs_blob_start;   /* offset of signature in Mach-O image */
+	size_t          fs_blob_size;    /* signature blob size                 */
+	int             fs_orig_fd;      /* file descriptor to original image   */
+} user_fsupplement_t;
+
 
 /*
  * DYLD needs to check if the object is allowed to be combined
@@ -495,6 +553,19 @@ typedef struct user_fchecklv {
 	user_addr_t     lv_error_message;
 } user_fchecklv_t;
 
+
+/* At this time F_GETSIGSINFO can only indicate platformness.
+ *  As additional requestable information is defined, new keys will be added and the
+ *  fgetsigsinfo_t structure will be lengthened to add space for the additional information
+ */
+#define GETSIGSINFO_PLATFORM_BINARY 1
+
+/* fgetsigsinfo_t used by F_GETSIGSINFO command */
+typedef struct fgetsigsinfo {
+	off_t fg_file_start; /* IN: Offset in the file to look for a signature, -1 for any signature */
+	int   fg_info_request; /* IN: Key indicating the info requested */
+	int   fg_sig_is_platform; /* OUT: 1 if the signature is a plat form binary, 0 if not */
+} fgetsigsinfo_t;
 
 
 /* lock operations for flock(2) */
@@ -535,31 +606,19 @@ typedef struct fspecread {
 	off_t fsr_length;        /* IN: size of the region */
 } fspecread_t;
 
-/* fbootstraptransfer_t used by F_READBOOTSTRAP and F_WRITEBOOTSTRAP commands */
 
-typedef struct fbootstraptransfer {
-	off_t fbt_offset;       /* IN: offset to start read/write */
-	size_t fbt_length;    /* IN: number of bytes to transfer */
-	void *fbt_buffer;       /* IN: buffer to be read/written */
-} fbootstraptransfer_t;
+/* fattributiontag_t used by F_ATTRIBUTION_TAG */
+#define ATTRIBUTION_NAME_MAX 255
+typedef struct fattributiontag {
+	unsigned int ft_flags;  /* IN: flags word */
+	unsigned long long ft_hash; /* OUT: hash of attribution tag name */
+	char ft_attribution_name[ATTRIBUTION_NAME_MAX]; /* IN/OUT: attribution tag name associated with the file */
+} fattributiontag_t;
 
-/* LP64 version of fbootstraptransfer.  all pointers
- * grow when we're dealing with a 64-bit process.
- * WARNING - keep in sync with fbootstraptransfer
- */
-
-typedef struct user32_fbootstraptransfer {
-	off_t fbt_offset;       /* IN: offset to start read/write */
-	user32_size_t fbt_length;    /* IN: number of bytes to transfer */
-	user32_addr_t fbt_buffer;       /* IN: buffer to be read/written */
-} user32_fbootstraptransfer_t;
-
-typedef struct user_fbootstraptransfer {
-	off_t fbt_offset;       /* IN: offset to start read/write */
-	user_size_t fbt_length;         /* IN: number of bytes to transfer */
-	user_addr_t fbt_buffer;         /* IN: buffer to be read/written */
-} user_fbootstraptransfer_t;
-
+/* ft_flags (F_ATTRIBUTION_TAG)*/
+#define F_CREATE_TAG  0x00000001
+#define F_DELETE_TAG  0x00000002
+#define F_QUERY_TAG   0x00000004
 
 /*
  * For F_LOG2PHYS this information is passed back to user

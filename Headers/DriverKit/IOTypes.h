@@ -33,6 +33,8 @@
 #define IOKIT 1
 #endif /* !IOKIT */
 
+#include <sys/cdefs.h>
+
 #include <IOKit/system.h>
 
 #include <IOKit/IOReturn.h>
@@ -42,11 +44,25 @@ extern "C" {
 #endif
 
 #ifndef NULL
-#if defined (__cplusplus)
+
+#define USE_CLANG_TYPES 0
+
+#if USE_CLANG_TYPES
+#define __need_NULL
+#include <stddef.h>
+#undef __need_NULL
+#elif defined (__cplusplus)
+#if __cplusplus >= 201103L && (defined(__arm__) || defined(__arm64__))
+#define NULL nullptr
+#else
 #define NULL    0
+#endif
 #else
 #define NULL ((void *)0)
 #endif
+
+#undef USE_CLANG_TYPES
+
 #endif
 
 /*
@@ -72,15 +88,17 @@ typedef UInt32  IOPhysicalLength32;
 typedef UInt64  IOPhysicalLength64;
 
 #if !defined(__arm__) && !defined(__i386__)
-typedef mach_vm_address_t       IOVirtualAddress;
+typedef mach_vm_address_t       IOVirtualAddress __kernel_ptr_semantics;
 #else
-typedef vm_address_t            IOVirtualAddress;
+typedef vm_address_t            IOVirtualAddress __kernel_ptr_semantics;
 #endif
 
 #if !defined(__arm__) && !defined(__i386__) && !(defined(__x86_64__) && !defined(KERNEL)) && !(defined(__arm64__) && !defined(__LP64__))
 typedef IOByteCount64           IOByteCount;
+#define PRIIOByteCount                  PRIu64
 #else
 typedef IOByteCount32           IOByteCount;
+#define PRIIOByteCount                  PRIu32
 #endif
 
 typedef IOVirtualAddress    IOLogicalAddress;
@@ -160,6 +178,7 @@ typedef struct OSObject * io_object_t;
 
 typedef io_object_t     io_connect_t;
 typedef io_object_t     io_enumerator_t;
+typedef io_object_t     io_ident_t;
 typedef io_object_t     io_iterator_t;
 typedef io_object_t     io_registry_entry_t;
 typedef io_object_t     io_service_t;
@@ -169,49 +188,7 @@ typedef io_object_t     uext_object_t;
 
 #endif /* MACH_KERNEL */
 
-// IOConnectMapMemory memoryTypes
-enum {
-	kIODefaultMemoryType        = 0
-};
-
-enum {
-	kIODefaultCache             = 0,
-	kIOInhibitCache             = 1,
-	kIOWriteThruCache           = 2,
-	kIOCopybackCache            = 3,
-	kIOWriteCombineCache        = 4,
-	kIOCopybackInnerCache       = 5,
-	kIOPostedWrite              = 6,
-	kIORealTimeCache            = 7,
-	kIOPostedReordered          = 8,
-};
-
-// IOMemory mapping options
-enum {
-	kIOMapAnywhere              = 0x00000001,
-
-	kIOMapCacheMask             = 0x00000f00,
-	kIOMapCacheShift            = 8,
-	kIOMapDefaultCache          = kIODefaultCache       << kIOMapCacheShift,
-	kIOMapInhibitCache          = kIOInhibitCache       << kIOMapCacheShift,
-	kIOMapWriteThruCache        = kIOWriteThruCache     << kIOMapCacheShift,
-	kIOMapCopybackCache         = kIOCopybackCache      << kIOMapCacheShift,
-	kIOMapWriteCombineCache     = kIOWriteCombineCache  << kIOMapCacheShift,
-	kIOMapCopybackInnerCache    = kIOCopybackInnerCache << kIOMapCacheShift,
-	kIOMapPostedWrite           = kIOPostedWrite        << kIOMapCacheShift,
-	kIOMapRealTimeCache         = kIORealTimeCache      << kIOMapCacheShift,
-	kIOMapPostedReordered       = kIOPostedReordered    << kIOMapCacheShift,
-
-	kIOMapUserOptionsMask       = 0x00000fff,
-
-	kIOMapReadOnly              = 0x00001000,
-
-	kIOMapStatic                = 0x01000000,
-	kIOMapReference             = 0x02000000,
-	kIOMapUnique                = 0x04000000,
-	kIOMapPrefault              = 0x10000000,
-	kIOMapOverwrite     = 0x20000000
-};
+#include <IOKit/IOMapTypes.h>
 
 /*! @enum Scale Factors
  *   @discussion Used when a scale_factor parameter is required to define a unit of time.
@@ -239,6 +216,17 @@ enum {
 #ifdef __cplusplus
 }
 #endif
+
+
+enum {
+	kIOMaxBusStall40usec = 40000,
+	kIOMaxBusStall30usec = 30000,
+	kIOMaxBusStall25usec = 25000,
+	kIOMaxBusStall20usec = 20000,
+	kIOMaxBusStall10usec = 10000,
+	kIOMaxBusStall5usec  = 5000,
+	kIOMaxBusStallNone   = 0,
+};
 
 
 #endif /* ! __IOKIT_IOTYPES_H */

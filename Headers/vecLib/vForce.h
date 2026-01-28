@@ -1,6 +1,6 @@
 /*
-vForce.h (from vecLib-735.140)
-Copyright (c) 1999-2020 by Apple Inc. All rights reserved.
+vForce.h (from vecLib-1068.0)
+Copyright (c) 1999-2024 by Apple Inc. All rights reserved.
 
 @APPLE_LICENSE_HEADER_START@
 
@@ -53,7 +53,13 @@ limitations under the License.
 extern "C" {
 #endif
 
-#include <os/availability.h>
+#if __has_include(<os/availability.h>)
+#  include <os/availability.h>
+#else // __has_include(<os/availability.h>)
+	#if !defined API_AVAILABLE
+	#define API_AVAILABLE(...)
+	#endif
+#endif // __has_include(<os/availability.h>)
 
 
 #if !defined __has_feature

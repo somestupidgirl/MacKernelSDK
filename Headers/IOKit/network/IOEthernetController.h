@@ -24,15 +24,8 @@
 #define _IOETHERNETCONTROLLER_H
 
 #include <IOKit/network/IONetworkController.h>
-#include <Availability.h>
 
-#ifndef __MAC_OS_X_VERSION_MIN_REQUIRED
-#error "Missing macOS target version"
-#endif
-
-#ifndef APPLE_KEXT_DEPRECATE
-#define APPLE_KEXT_DEPRECATE
-#endif
+#define APPLE_KEXT_DEPRECATE __kpi_deprecated("DriverKit/NetworkingDriverKit is the new Networking Driver Development framework, please transition your Networking Driver to that Framework")
 
 /*! @defined kIOEthernetControllerClass
     @abstract kIOEthernetControllerClass is the name of the
@@ -190,13 +183,23 @@ class IOTimeSyncEthernetInterfaceAdapter;
     the controller driver to the data link layer. 
 */
 
-class APPLE_KEXT_DEPRECATE IOEthernetController : public IONetworkController
+class __exported APPLE_KEXT_DEPRECATE IOEthernetController : public IONetworkController
 {
     OSDeclareAbstractStructors( IOEthernetController )
-
+    
+public:
+    struct IOEthernetAVBPacket;
+    
 protected:
-	struct IOECTSCallbackEntry;
-	
+    struct IOECTSCallbackEntry;
+    
+    struct IOEthernetAVBPacketPoolEntry
+    {
+        IOEthernetAVBPacket *packet;
+        IOEthernetAVBPacketPoolEntry *next;
+        bool inUse;
+    };
+    
     struct ExpansionData {
 		IOEthernetControllerAVBTimeSyncSupport fTimeSyncSupport;
 		bool fRealtimeMulticastAllowed;
@@ -237,6 +240,12 @@ protected:
 		uint64_t fTimeSyncCallbackTimeoutTime;
 		
 		bool fgPTPPresent;
+        
+        size_t fRealtimePoolSize;
+        IOEthernetAVBPacketPoolEntry *fRealtimePoolList;
+        IOEthernetAVBPacketPoolEntry *fRealtimePoolHead;
+        IOEthernetAVBPacketPoolEntry *fRealtimePoolTail;
+        IOLock *fRealtimePoolLock;
 	};
 	
 	/*! @var reserved
@@ -569,8 +578,8 @@ protected:
 	virtual void setVlanTag(mbuf_t m, UInt32 vlanTag);
 	
 	
-#if __MAC_OS_X_VERSION_MIN_REQUIRED >= __MAC_10_14
-
+	
+	
 public:
 	
 	/*! @struct IOEthernetControllerAVBSupport
@@ -694,8 +703,6 @@ protected:
 public:
 #define kMaxIOEthernetReltimeEntries	4
 	
-	struct IOEthernetAVBPacket;
-	
     /*! @typedef avb_packet_callback_t
      @abstract Callback function for handling received realtime or TimeSync packets
      @discussion Prototype for the callback function provided to the setRealtimeReceiveQueuePacketHandler(),
@@ -766,10 +773,18 @@ public:
 	 */
 	IOEthernetAVBPacket *allocateAVBPacket(bool fromRealtimePool);
 	
-	
+protected:
+    /*! @function createRealtimeAVBPacketPool
+        @abstract Create the realtime AVB packet pool.
+        @discussion Create the pool of packets to be used by allocateAVBPacket() when fromRealtimePool is true.
+        @param poolSize    The number of packets to allocate in the pool.
+        @result IOReturn indicating success or reason for failure.
+     */
+    IOReturn createRealtimeAVBPacketPool(size_t poolSize);
+    
 private:
 	static void allocatedAVBPacketCompletion(void *context, IOEthernetAVBPacket *packet);
-	void realtimePoolAVBPacketCompletion(IOEthernetAVBPacket *packet);
+    static void realtimePoolAVBPacketCompletion(void *context, IOEthernetAVBPacket *packet);
 	
 	
 #pragma mark Realtime Transmit
@@ -1173,17 +1188,7 @@ private:
 	
 	
 	
-#else
     // Virtual function padding
-    OSMetaClassDeclareReservedUnused( IOEthernetController,  2);
-    OSMetaClassDeclareReservedUnused( IOEthernetController,  3);
-    OSMetaClassDeclareReservedUnused( IOEthernetController,  4);
-    OSMetaClassDeclareReservedUnused( IOEthernetController,  5);
-    OSMetaClassDeclareReservedUnused( IOEthernetController,  6);
-    OSMetaClassDeclareReservedUnused( IOEthernetController,  7);
-    OSMetaClassDeclareReservedUnused( IOEthernetController,  8);
-    OSMetaClassDeclareReservedUnused( IOEthernetController,  9);
-#endif
     OSMetaClassDeclareReservedUnused( IOEthernetController, 10);
     OSMetaClassDeclareReservedUnused( IOEthernetController, 11);
     OSMetaClassDeclareReservedUnused( IOEthernetController, 12);

@@ -1,6 +1,6 @@
-/* iig(DriverKit-73.140.1) generated from IOPCIDevice.iig */
+/* iig(DriverKit-400.0.2) generated from IOPCIDevice.iig */
 
-/* IOPCIDevice.iig:1-35 */
+/* IOPCIDevice.iig:1-83 */
 /*
  * Copyright (c) 2019-2019 Apple Inc. All rights reserved.
  *
@@ -36,7 +36,55 @@
 #include <DriverKit/IOService.h>  /* .iig include */
 #include <DriverKit/IOMemoryDescriptor.h>  /* .iig include */
 
-/* source class IOPCIDevice IOPCIDevice.iig:36-285 */
+/*!
+ * @brief Options for <code>SaveDeviceState</code>
+ *
+ * @constant kPCIConfigShadowPermanent - Re-use the saved device state in all future restores (until the next permanent copy is made)
+ */
+enum IOPCISaveDeviceStateOptions
+{
+    kPCIConfigShadowPermanent = 0x80000000,
+};
+
+/*!
+ * @brief BAR indexes for <code>GetBARInfo</code>
+ */
+enum IOPCIMemoryRange
+{
+    kPCIMemoryRangeBAR0         = 0,
+    kPCIMemoryRangeBAR1         = 1,
+    kPCIMemoryRangeBAR2         = 2,
+    kPCIMemoryRangeBAR3         = 3,
+    kPCIMemoryRangeBAR4         = 4,
+    kPCIMemoryRangeBAR5         = 5,
+    kPCIMemoryRangeExpansionROM = 6,
+};
+
+/*!
+ * @brief BAR types for <code>GetBARInfo</code>
+ */
+enum IOPCIBARType
+{
+    kPCIBARTypeM32   = 0x00, /* 32-bit (Non-prefetchable) Memory */
+    kPCIBARTypeIO    = 0x01, /* I/O Space */
+    kPCIBARTypeM64   = 0x04, /* 64-bit (Non-prefetchable) Memory */
+    kPCIBARTypeM32PF = 0x08, /* 32-bit Prefetchable Memory */
+    kPCIBARTypeM64PF = 0x0c, /* 64-bit Prefetchable Memory */
+};
+
+/*!
+ * @brief Link speeds for <code>SetLinkSpeed</code> and <code>GetLinkSpeed</code>
+ */
+enum IOPCILinkSpeed
+{
+    kPCILinkSpeed_2_5_GTs = 1, // Gen 1
+    kPCILinkSpeed_5_GTs,       // Gen 2
+    kPCILinkSpeed_8_GTs,       // Gen 3
+    kPCILinkSpeed_16_GTs,      // Gen 4
+    kPCILinkSpeed_32_GTs,      // Gen 5
+};
+
+/* source class IOPCIDevice IOPCIDevice.iig:84-564 */
 
 #if __DOCUMENTATION__
 #define KERNEL IIG_KERNEL
@@ -59,6 +107,18 @@ public:
     virtual void
     free() override;
 
+    virtual kern_return_t
+    ClientCrashed(IOService * client, uint64_t options) override;
+
+    /*!
+     * @brief       Send a dictionary of properties to an IOService.
+     * @discussion  Can set only properties defined in IOPCIFamilyDefinitions.h
+     * @param       properties Dictionary of properties.
+     * @return      kIOReturnSuccess if at least one key/value pair is successful. See IOReturn.h for error codes.
+     */
+    virtual kern_return_t
+    SetProperties(OSDictionary * properties) override;
+
 #pragma mark Session Management
     /*!
      * @brief       Open a session to the IOPCIDevice
@@ -70,12 +130,12 @@ public:
      */
     kern_return_t
     Open(IOService*   forClient,
-         IOOptionBits options) LOCALONLY;
+         IOOptionBits options = 0) LOCALONLY;
 
 
     /*!
      * @brief       Close a session to the IOPCIDevice
-     * @discussion  This method closes an open session to an IOPCIDevice. Closing the open session will also turn off the Bus Master Enable and
+     * @discussion  This method closes an open session to an IOPCIDevice. Closing the open session will also turn off the Bus Lead Enable and
      *              Memory Space Enable bits defined in the command register in the PCI spec
      * @param       forClient The IOService that is closing its session.
      * @param       options See IOService.h
@@ -83,7 +143,7 @@ public:
      */
     void
     Close(IOService*   forClient,
-          IOOptionBits options) LOCALONLY;
+          IOOptionBits options = 0) LOCALONLY;
 
 #pragma mark Memory Accessors
     /*!
@@ -156,6 +216,20 @@ public:
                  uint64_t* readData) LOCALONLY;
 
     /*!
+     * @brief       Reads a 64-bit value from the PCI device's aperture at a given memory index.
+     * @discussion  This method reads a 64-bit register on the device and returns its value. This is a blocking call.
+     * @param       memoryIndex An index into the array of ranges assigned to the device.
+     * @param       offset An offset into the device's memory specified by the index.
+     * @param       readData An out parameter containing the 64-bit value in host byte order. -1 is written to readData on error.
+     * @param       options Optional access options (see enum tIOPCIAccessOptions).
+     */
+    void
+    MemoryRead64(uint8_t   memoryIndex,
+                 uint64_t  offset,
+                 uint64_t* readData,
+                 IOOptionBits options) LOCALONLY;
+
+    /*!
      * @brief       Reads a 32-bit value from the PCI device's aperture at a given memory index.
      * @discussion  This method reads a 32-bit register on the device and returns its value. This is a blocking call.
      * @param       memoryIndex An index into the array of ranges assigned to the device.
@@ -166,6 +240,20 @@ public:
     MemoryRead32(uint8_t   memoryIndex,
                  uint64_t  offset,
                  uint32_t* readData) LOCALONLY;
+
+    /*!
+     * @brief       Reads a 32-bit value from the PCI device's aperture at a given memory index.
+     * @discussion  This method reads a 32-bit register on the device and returns its value. This is a blocking call.
+     * @param       memoryIndex An index into the array of ranges assigned to the device.
+     * @param       offset An offset into the device's memory specified by the index.
+     * @param       readData An out parameter containing the 32-bit value in host byte order. -1 is written to readData on error.
+     * @param       options Optional access options (see enum tIOPCIAccessOptions).
+     */
+    void
+    MemoryRead32(uint8_t   memoryIndex,
+                 uint64_t  offset,
+                 uint32_t* readData,
+                 IOOptionBits options) LOCALONLY;
 
     /*!
      * @brief       Reads a 16-bit value from the PCI device's aperture at a given memory index.
@@ -180,6 +268,20 @@ public:
                  uint16_t* readData) LOCALONLY;
 
     /*!
+     * @brief       Reads a 16-bit value from the PCI device's aperture at a given memory index.
+     * @discussion  This method reads a 16-bit register on the device and returns its value. This is a blocking call.
+     * @param       memoryIndex An index into the array of ranges assigned to the device.
+     * @param       offset An offset into the device's memory specified by the index.
+     * @param       readData An out parameter containing the 16-bit value in host byte order. -1 is written to readData on error.
+     * @param       options Optional access options (see enum tIOPCIAccessOptions).
+     */
+    void
+    MemoryRead16(uint8_t   memoryIndex,
+                 uint64_t  offset,
+                 uint16_t* readData,
+                 IOOptionBits options) LOCALONLY;
+
+    /*!
      * @brief       Reads an 8-bit value from the PCI device's aperture at a given memory index.
      * @discussion  This method reads an 8-bit register on the device and returns its value. This is a blocking call.
      * @param       memoryIndex An index into the array of ranges assigned to the device.
@@ -190,6 +292,20 @@ public:
     MemoryRead8(uint8_t  memoryIndex,
                 uint64_t offset,
                 uint8_t* readData) LOCALONLY;
+
+    /*!
+     * @brief       Reads an 8-bit value from the PCI device's aperture at a given memory index.
+     * @discussion  This method reads an 8-bit register on the device and returns its value. This is a blocking call.
+     * @param       memoryIndex An index into the array of ranges assigned to the device.
+     * @param       offset An offset into the device's memory specified by the index.
+     * @param       readData An out parameter containing the 8-bit. -1 is written to readData on error.
+     * @param       options Optional access options (see enum tIOPCIAccessOptions).
+     */
+    void
+    MemoryRead8(uint8_t  memoryIndex,
+                uint64_t offset,
+                uint8_t* readData,
+                 IOOptionBits options) LOCALONLY;
 
     /*!
      * @brief       Writes a 64-bit value to the PCI device's aperture at a given memory index.
@@ -204,6 +320,20 @@ public:
                   uint64_t data) LOCALONLY;
 
     /*!
+     * @brief       Writes a 64-bit value to the PCI device's aperture at a given memory index.
+     * @discussion  This method writes a 64-bit register on the device and returns its value.
+     * @param       memoryIndex An index into the array of ranges assigned to the device
+     * @param       offset An offset into the device's memory specified by the index.
+     * @param       data A 64-bit value to be written in host byte order.
+     * @param       options Optional access options (see enum tIOPCIAccessOptions).
+     */
+    void
+    MemoryWrite64(uint8_t  memoryIndex,
+                  uint64_t offset,
+                  uint64_t data,
+                  IOOptionBits options) LOCALONLY;
+
+    /*!
      * @brief       Writes a 32-bit value to the PCI device's aperture at a given memory index.
      * @discussion  This method writes a 32-bit register on the device and returns its value.
      * @param       memoryIndex An index into the array of ranges assigned to the device.
@@ -214,6 +344,20 @@ public:
     MemoryWrite32(uint8_t  memoryIndex,
                   uint64_t offset,
                   uint32_t data) LOCALONLY;
+
+    /*!
+     * @brief       Writes a 32-bit value to the PCI device's aperture at a given memory index.
+     * @discussion  This method writes a 32-bit register on the device and returns its value.
+     * @param       memoryIndex An index into the array of ranges assigned to the device.
+     * @param       offset An offset into the device's memory specified by the index.
+     * @param       data A 32-bit value to be written in host byte order.
+     * @param       options Optional access options (see enum tIOPCIAccessOptions).
+     */
+    void
+    MemoryWrite32(uint8_t  memoryIndex,
+                  uint64_t offset,
+                  uint32_t data,
+                  IOOptionBits options) LOCALONLY;
 
     /*!
      * @brief       Writes a 16-bit value to the PCI device's aperture at a given memory index.
@@ -228,6 +372,20 @@ public:
                   uint16_t data) LOCALONLY;
 
     /*!
+     * @brief       Writes a 16-bit value to the PCI device's aperture at a given memory index.
+     * @discussion  This method writes a 16-bit register on the device and returns its value.
+     * @param       memoryIndex An index into the array of ranges assigned to the device.
+     * @param       offset An offset into the device's memory specified by the index.
+     * @param       data A 16-bit value to be written in host byte order.
+     * @param       options Optional access options (see enum tIOPCIAccessOptions).
+     */
+    void
+    MemoryWrite16(uint8_t  memoryIndex,
+                  uint64_t offset,
+                  uint16_t data,
+                  IOOptionBits options) LOCALONLY;
+
+    /*!
      * @brief       Writes an 8-bit value to the PCI device's aperture at a given memory index.
      * @discussion  This method writes an 8-bit register on the device and returns its value.
      * @param       memoryIndex An index into the array of ranges assigned to the device
@@ -238,6 +396,20 @@ public:
     MemoryWrite8(uint8_t  memoryIndex,
                  uint64_t offset,
                  uint8_t  data) LOCALONLY;
+
+    /*!
+     * @brief       Writes an 8-bit value to the PCI device's aperture at a given memory index.
+     * @discussion  This method writes an 8-bit register on the device and returns its value.
+     * @param       memoryIndex An index into the array of ranges assigned to the device
+     * @param       offset An offset into the device's memory specified by the index.
+     * @param       data An 8-bit value.
+     * @param       options Optional access options (see enum tIOPCIAccessOptions).
+     */
+    void
+    MemoryWrite8(uint8_t  memoryIndex,
+                 uint64_t offset,
+                 uint8_t  data,
+                 IOOptionBits options) LOCALONLY;
 
 #pragma mark Configuration Space helpers
 
@@ -291,12 +463,119 @@ public:
     virtual kern_return_t
     EnablePCIPowerManagement(uint64_t state);
 
+#pragma mark State Management
+
+    /*!
+     * @brief       Save the PCIe state of the device.
+     * @discussion  This method will save the device's Configuration Space into memory, to be restored at a later point (for example, after a Function Level Reset) with RestoreDeviceState().
+     * @param       options See IOPCISaveDeviceStateOptions
+     * @result      kIOReturnSuccess if the save was succesful.
+     */
+    virtual kern_return_t
+    SaveDeviceState(IOOptionBits options = 0);
+
+    /*!
+     * @brief       Restore the PCIe state of the device.
+     * @discussion  This method will restore the device's Configuration Space from memory, using the last saved state from SaveDeviceState().
+     * @param       options Reserved for future use
+     * @result      kIOReturnSuccess if there were no errors.
+     */
+    virtual kern_return_t
+    RestoreDeviceState(IOOptionBits options = 0);
+
+#pragma mark Memory Accessor helpers
+
+    /*!
+     * @brief       Lookup information related to the device BAR.
+     * @discussion  This method returns the device memory index (used by the MemoryReadXX/MemoryWriteXX functions), type, and size of the user-specified BAR.
+     * @param       barIndex See enum IOPCIMemoryRange.
+     * @param       memoryIndex An out parameter to return the memory index, if the function is successful.
+     * @param       barSize An out parameter to return the BAR size (bytes), if the function is successful. Not applicable for Expansion ROM.
+     * @param       barType An out parameter to return the BAR type, if the function is successful. See enum IOPCIBARType. Not applicable for Expansion ROM.
+     * @result      kIOReturnSuccess if the requested index is found.
+     */
+    virtual kern_return_t
+    GetBARInfo(uint8_t   barIndex,
+               uint8_t*  memoryIndex,
+               uint64_t* barSize = 0,
+               uint8_t*  barType = 0);
+
+#pragma mark Link Management
+
+    /*! @function SetLinkSpeed
+     *   @abstract    Set the link speed upper bound and optionally retrain
+     *   @discussion  This function writes the device's upstream bridge's target-link-speed. This setting will be enforced during subsequent
+     *                reset-initiated link trainings, and the function will immediately retrain the link if the retrain parameter is true.
+     *                If retrain is true, this function will not return until training completes. The user must call IOPCIDevice::GetLinkSpeed() to
+     *                see the result of link training; a return value of kIOReturnSuccess does not indicate the requested link speed was reached.
+     *   @param       linkSpeed A IOPCILinkSpeed.
+     *   @param       retrain If true, the function will retrain the link.
+     *   @result      kIOReturnSuccess if there were no errors, such as linkSpeed unsupported by the upstream bridge. kIOReturnSuccess does not
+     *                indicate the requested link speed was reached.
+     */
+    virtual kern_return_t
+    SetLinkSpeed(IOPCILinkSpeed linkSpeed,
+                 bool           retrain = false);
+
+    /*! @function GetLinkSpeed
+     *   @abstract  Get the endpoint's link speed
+     *   @param     linkSpeed A pointer to a IOPCILinkSpeed.
+     *   @result    Returns an IOReturn code indicating success or failure.
+     */
+    virtual kern_return_t
+    GetLinkSpeed(IOPCILinkSpeed *linkSpeed);
+
+#pragma mark Interrupts Allocation
+
+    /*!
+     * @brief       Configure interrupts
+     * @discussion  This method allocates interrupts based on the passed parameters and the device's capabilities, i.e. MSI(X).
+     * @param       interruptType kIOInterruptTypeLevel, kIOInterruptTypePCIMessaged or kIOInterruptTypePCIMessagedX.
+     * @param       numRequired The minimum number of vectors for allocation to succeed.
+     * @param       numRequested The desired number of vectors to allocate.
+     * @param       options Unused.
+     * @result      kIOReturnSuccess if there were no errors.
+     */
+    virtual kern_return_t
+    ConfigureInterrupts(uint32_t interruptType,
+                        uint32_t numRequired  = 1,
+                        uint32_t numRequested = 1,
+                        IOOptionBits options  = 0);
+
+#pragma mark Reset
+
+    /*! @function reset
+     *   @abstract     Reset the PCIe device.
+     *   @discussion   If this is a multi-function device, all functions associated with the device will be reset.
+     *                 Device configuration state is saved prior to resetting the device and restored after reset completes.
+     *                 During reset, the caller must not attempt to access the device.
+     *                 This call will block until the link comes up and the device is usable (except for type kIOPCIDeviceResetTypeWarmResetDisable).
+     *   @param type     tIOPCIDeviceResetTypes.
+     *   @param options  tIOPCIDeviceResetOptions.
+     *   @return       kIOReturnSuccess if the reset specified is supported
+     */
+    virtual kern_return_t
+    Reset(IOOptionBits type,
+          IOOptionBits options = 0);
+
+#pragma mark Active State Power Management
+
+    /*!
+     * @brief       Configure ASPM settings.
+     * @discussion  This method will enable/disable ASPM L0s and L1, on the device and its upstream bridge, if both
+     *              are capable of the requested ASPM level(s). When ASPM is enabled, this method will also enable any L1 substates that
+     *              both link partners are capable of, and disable L1 substates when ASPM is disabled.
+     * @param       aspmLinkControl The level of ASPM to be enabled on the link. (See tIOPCILinkControlASPMBits.)
+     * @result      kIOReturnSuccess if there were no errors.
+     */
+    virtual kern_return_t
+    SetASPMState(IOOptionBits aspmLinkControl);
 };
 
 #undef KERNEL
 #else /* __DOCUMENTATION__ */
 
-/* generated class IOPCIDevice IOPCIDevice.iig:36-285 */
+/* generated class IOPCIDevice IOPCIDevice.iig:84-564 */
 
 #define IOPCIDevice__ManageSession_ID            0xd395e45429887c65ULL
 #define IOPCIDevice__CopyDeviceMemoryWithIndex_ID            0x8fbfd4a80b3ed3f1ULL
@@ -305,6 +584,14 @@ public:
 #define IOPCIDevice_GetBusDeviceFunction_ID            0xee989f3b87e12497ULL
 #define IOPCIDevice_HasPCIPowerManagement_ID            0xbad854791f46fcc0ULL
 #define IOPCIDevice_EnablePCIPowerManagement_ID            0xfb030cc994f3e061ULL
+#define IOPCIDevice_SaveDeviceState_ID            0xf6f91d3296a44c78ULL
+#define IOPCIDevice_RestoreDeviceState_ID            0xa3652c7a818b5b57ULL
+#define IOPCIDevice_GetBARInfo_ID            0x921a80175d4aa69dULL
+#define IOPCIDevice_SetLinkSpeed_ID            0xab8311d34ee951d0ULL
+#define IOPCIDevice_GetLinkSpeed_ID            0xd9a41416715abf6aULL
+#define IOPCIDevice_ConfigureInterrupts_ID            0xfce109388a474487ULL
+#define IOPCIDevice_Reset_ID            0x9b68edbd55cbfb01ULL
+#define IOPCIDevice_SetASPMState_ID            0xf75adb97aeb12883ULL
 
 #define IOPCIDevice__ManageSession_Args \
         IOService * forClient, \
@@ -324,6 +611,13 @@ public:
         IOService * forClient, \
         IOOptionBits options
 
+#define IOPCIDevice_ClientCrashed_Args \
+        IOService * client, \
+        uint64_t options
+
+#define IOPCIDevice_SetProperties_Args \
+        OSDictionary * properties
+
 #define IOPCIDevice_FindPCICapability_Args \
         uint32_t capabilityID, \
         uint64_t searchOffset, \
@@ -339,6 +633,38 @@ public:
 
 #define IOPCIDevice_EnablePCIPowerManagement_Args \
         uint64_t state
+
+#define IOPCIDevice_SaveDeviceState_Args \
+        IOOptionBits options
+
+#define IOPCIDevice_RestoreDeviceState_Args \
+        IOOptionBits options
+
+#define IOPCIDevice_GetBARInfo_Args \
+        uint8_t barIndex, \
+        uint8_t * memoryIndex, \
+        uint64_t * barSize, \
+        uint8_t * barType
+
+#define IOPCIDevice_SetLinkSpeed_Args \
+        IOPCILinkSpeed linkSpeed, \
+        bool retrain
+
+#define IOPCIDevice_GetLinkSpeed_Args \
+        IOPCILinkSpeed * linkSpeed
+
+#define IOPCIDevice_ConfigureInterrupts_Args \
+        uint32_t interruptType, \
+        uint32_t numRequired, \
+        uint32_t numRequested, \
+        IOOptionBits options
+
+#define IOPCIDevice_Reset_Args \
+        IOOptionBits type, \
+        IOOptionBits options
+
+#define IOPCIDevice_SetASPMState_Args \
+        IOOptionBits aspmLinkControl
 
 #define IOPCIDevice_Methods \
 \
@@ -377,12 +703,12 @@ public:\
     kern_return_t\
     Open(\
         IOService * forClient,\
-        IOOptionBits options);\
+        IOOptionBits options = 0);\
 \
     void\
     Close(\
         IOService * forClient,\
-        IOOptionBits options);\
+        IOOptionBits options = 0);\
 \
     void\
     ConfigurationRead32(\
@@ -421,10 +747,24 @@ public:\
         uint64_t * readData);\
 \
     void\
+    MemoryRead64(\
+        uint8_t memoryIndex,\
+        uint64_t offset,\
+        uint64_t * readData,\
+        IOOptionBits options);\
+\
+    void\
     MemoryRead32(\
         uint8_t memoryIndex,\
         uint64_t offset,\
         uint32_t * readData);\
+\
+    void\
+    MemoryRead32(\
+        uint8_t memoryIndex,\
+        uint64_t offset,\
+        uint32_t * readData,\
+        IOOptionBits options);\
 \
     void\
     MemoryRead16(\
@@ -433,10 +773,24 @@ public:\
         uint16_t * readData);\
 \
     void\
+    MemoryRead16(\
+        uint8_t memoryIndex,\
+        uint64_t offset,\
+        uint16_t * readData,\
+        IOOptionBits options);\
+\
+    void\
     MemoryRead8(\
         uint8_t memoryIndex,\
         uint64_t offset,\
         uint8_t * readData);\
+\
+    void\
+    MemoryRead8(\
+        uint8_t memoryIndex,\
+        uint64_t offset,\
+        uint8_t * readData,\
+        IOOptionBits options);\
 \
     void\
     MemoryWrite64(\
@@ -445,10 +799,24 @@ public:\
         uint64_t data);\
 \
     void\
+    MemoryWrite64(\
+        uint8_t memoryIndex,\
+        uint64_t offset,\
+        uint64_t data,\
+        IOOptionBits options);\
+\
+    void\
     MemoryWrite32(\
         uint8_t memoryIndex,\
         uint64_t offset,\
         uint32_t data);\
+\
+    void\
+    MemoryWrite32(\
+        uint8_t memoryIndex,\
+        uint64_t offset,\
+        uint32_t data,\
+        IOOptionBits options);\
 \
     void\
     MemoryWrite16(\
@@ -457,10 +825,24 @@ public:\
         uint16_t data);\
 \
     void\
+    MemoryWrite16(\
+        uint8_t memoryIndex,\
+        uint64_t offset,\
+        uint16_t data,\
+        IOOptionBits options);\
+\
+    void\
     MemoryWrite8(\
         uint8_t memoryIndex,\
         uint64_t offset,\
         uint8_t data);\
+\
+    void\
+    MemoryWrite8(\
+        uint8_t memoryIndex,\
+        uint64_t offset,\
+        uint8_t data,\
+        IOOptionBits options);\
 \
     kern_return_t\
     FindPCICapability(\
@@ -484,6 +866,54 @@ public:\
     kern_return_t\
     EnablePCIPowerManagement(\
         uint64_t state,\
+        OSDispatchMethod supermethod = NULL);\
+\
+    kern_return_t\
+    SaveDeviceState(\
+        IOOptionBits options = 0,\
+        OSDispatchMethod supermethod = NULL);\
+\
+    kern_return_t\
+    RestoreDeviceState(\
+        IOOptionBits options = 0,\
+        OSDispatchMethod supermethod = NULL);\
+\
+    kern_return_t\
+    GetBARInfo(\
+        uint8_t barIndex,\
+        uint8_t * memoryIndex,\
+        uint64_t * barSize = 0,\
+        uint8_t * barType = 0,\
+        OSDispatchMethod supermethod = NULL);\
+\
+    kern_return_t\
+    SetLinkSpeed(\
+        IOPCILinkSpeed linkSpeed,\
+        bool retrain = false,\
+        OSDispatchMethod supermethod = NULL);\
+\
+    kern_return_t\
+    GetLinkSpeed(\
+        IOPCILinkSpeed * linkSpeed,\
+        OSDispatchMethod supermethod = NULL);\
+\
+    kern_return_t\
+    ConfigureInterrupts(\
+        uint32_t interruptType,\
+        uint32_t numRequired = 1,\
+        uint32_t numRequested = 1,\
+        IOOptionBits options = 0,\
+        OSDispatchMethod supermethod = NULL);\
+\
+    kern_return_t\
+    Reset(\
+        IOOptionBits type,\
+        IOOptionBits options = 0,\
+        OSDispatchMethod supermethod = NULL);\
+\
+    kern_return_t\
+    SetASPMState(\
+        IOOptionBits aspmLinkControl,\
         OSDispatchMethod supermethod = NULL);\
 \
 \
@@ -536,6 +966,54 @@ public:\
         OSMetaClassBase * target,\
         EnablePCIPowerManagement_Handler func);\
 \
+    typedef kern_return_t (*SaveDeviceState_Handler)(OSMetaClassBase * target, IOPCIDevice_SaveDeviceState_Args);\
+    static kern_return_t\
+    SaveDeviceState_Invoke(const IORPC rpc,\
+        OSMetaClassBase * target,\
+        SaveDeviceState_Handler func);\
+\
+    typedef kern_return_t (*RestoreDeviceState_Handler)(OSMetaClassBase * target, IOPCIDevice_RestoreDeviceState_Args);\
+    static kern_return_t\
+    RestoreDeviceState_Invoke(const IORPC rpc,\
+        OSMetaClassBase * target,\
+        RestoreDeviceState_Handler func);\
+\
+    typedef kern_return_t (*GetBARInfo_Handler)(OSMetaClassBase * target, IOPCIDevice_GetBARInfo_Args);\
+    static kern_return_t\
+    GetBARInfo_Invoke(const IORPC rpc,\
+        OSMetaClassBase * target,\
+        GetBARInfo_Handler func);\
+\
+    typedef kern_return_t (*SetLinkSpeed_Handler)(OSMetaClassBase * target, IOPCIDevice_SetLinkSpeed_Args);\
+    static kern_return_t\
+    SetLinkSpeed_Invoke(const IORPC rpc,\
+        OSMetaClassBase * target,\
+        SetLinkSpeed_Handler func);\
+\
+    typedef kern_return_t (*GetLinkSpeed_Handler)(OSMetaClassBase * target, IOPCIDevice_GetLinkSpeed_Args);\
+    static kern_return_t\
+    GetLinkSpeed_Invoke(const IORPC rpc,\
+        OSMetaClassBase * target,\
+        GetLinkSpeed_Handler func);\
+\
+    typedef kern_return_t (*ConfigureInterrupts_Handler)(OSMetaClassBase * target, IOPCIDevice_ConfigureInterrupts_Args);\
+    static kern_return_t\
+    ConfigureInterrupts_Invoke(const IORPC rpc,\
+        OSMetaClassBase * target,\
+        ConfigureInterrupts_Handler func);\
+\
+    typedef kern_return_t (*Reset_Handler)(OSMetaClassBase * target, IOPCIDevice_Reset_Args);\
+    static kern_return_t\
+    Reset_Invoke(const IORPC rpc,\
+        OSMetaClassBase * target,\
+        Reset_Handler func);\
+\
+    typedef kern_return_t (*SetASPMState_Handler)(OSMetaClassBase * target, IOPCIDevice_SetASPMState_Args);\
+    static kern_return_t\
+    SetASPMState_Invoke(const IORPC rpc,\
+        OSMetaClassBase * target,\
+        SetASPMState_Handler func);\
+\
 
 
 #define IOPCIDevice_KernelMethods \
@@ -553,6 +1031,12 @@ protected:\
     _MemoryAccess_Impl(IOPCIDevice__MemoryAccess_Args);\
 \
     kern_return_t\
+    ClientCrashed_Impl(IOService_ClientCrashed_Args);\
+\
+    kern_return_t\
+    SetProperties_Impl(IOService_SetProperties_Args);\
+\
+    kern_return_t\
     FindPCICapability_Impl(IOPCIDevice_FindPCICapability_Args);\
 \
     kern_return_t\
@@ -563,6 +1047,30 @@ protected:\
 \
     kern_return_t\
     EnablePCIPowerManagement_Impl(IOPCIDevice_EnablePCIPowerManagement_Args);\
+\
+    kern_return_t\
+    SaveDeviceState_Impl(IOPCIDevice_SaveDeviceState_Args);\
+\
+    kern_return_t\
+    RestoreDeviceState_Impl(IOPCIDevice_RestoreDeviceState_Args);\
+\
+    kern_return_t\
+    GetBARInfo_Impl(IOPCIDevice_GetBARInfo_Args);\
+\
+    kern_return_t\
+    SetLinkSpeed_Impl(IOPCIDevice_SetLinkSpeed_Args);\
+\
+    kern_return_t\
+    GetLinkSpeed_Impl(IOPCIDevice_GetLinkSpeed_Args);\
+\
+    kern_return_t\
+    ConfigureInterrupts_Impl(IOPCIDevice_ConfigureInterrupts_Args);\
+\
+    kern_return_t\
+    Reset_Impl(IOPCIDevice_Reset_Args);\
+\
+    kern_return_t\
+    SetASPMState_Impl(IOPCIDevice_SetASPMState_Args);\
 \
 
 
@@ -598,7 +1106,7 @@ public:
 
 #if !KERNEL
 
-class IOPCIDeviceInterface : public OSInterface
+class  IOPCIDeviceInterface : public OSInterface
 {
 public:
 };
@@ -614,12 +1122,21 @@ class IOPCIDevice : public IOService, public IOPCIDeviceInterface
 
 #if !KERNEL
 public:
+#ifdef IOPCIDevice_DECLARE_IVARS
+IOPCIDevice_DECLARE_IVARS
+#else /* IOPCIDevice_DECLARE_IVARS */
     union
     {
         IOPCIDevice_IVars * ivars;
         IOPCIDevice_LocalIVars * lvars;
     };
+#endif /* IOPCIDevice_DECLARE_IVARS */
 #endif /* !KERNEL */
+
+#if !KERNEL
+    static OSMetaClass *
+    sGetMetaClass() { return gIOPCIDeviceMetaClass; };
+#endif /* KERNEL */
 
     using super = IOService;
 
@@ -634,9 +1151,9 @@ public:
 
 #endif /* !__DOCUMENTATION__ */
 
-/* IOPCIDevice.iig:287-288 */
+/* IOPCIDevice.iig:566-567 */
 
 #pragma mark Private Class Extension
-/* IOPCIDevice.iig:311- */
+/* IOPCIDevice.iig:590- */
 
 #endif /* ! _IOKIT_UIOPCIDEVICE_H */

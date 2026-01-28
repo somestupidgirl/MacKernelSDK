@@ -87,6 +87,8 @@ enum {
 	kIOWaitQuietBeforeRoot =      0x01000000ULL,
 	kIOTrackingBoot     =         0x02000000ULL,
 
+	kIOLogExclaves      =         0x100000000ULL,
+
 	_kIODebugTopFlag    = 0x8000000000000000ULL// force enum to be 64 bits
 };
 
@@ -140,12 +142,23 @@ enum {
 	kIODKDisableDextTag    = 0x00002000ULL,
 	kIODKDisableCDHashChecking  = 0x00004000ULL,
 	kIODKDisableEntitlementChecking = 0x00008000ULL,
+	kIODKDisableCheckInTokenVerification = 0x00010000ULL,
 };
 
 
 extern SInt64    gIOKitDebug;
 extern SInt64    gIOKitTrace;
 extern SInt64    gIODKDebug;
+
+#ifdef __cplusplus
+
+typedef kern_return_t (*IOCoreAnalyticsSendEventProc)(
+	uint64_t       options,
+	OSString     * eventName,
+	OSDictionary * eventPayload);
+
+
+#endif /* __cplusplus */
 
 #ifdef __cplusplus
 extern "C" {
@@ -167,7 +180,10 @@ extern void    OSPrintMemory( void );
 #endif
 #define IOPrintMemory OSPrintMemory
 
-
+#if defined(KERNEL) && defined(__cplusplus)
+kern_return_t
+IOSetCoreAnalyticsSendEventProc(IOCoreAnalyticsSendEventProc proc);
+#endif /* defined(KERNEL) && defined(__cplusplus) */
 
 #define kIOKitDiagnosticsClientClassName "IOKitDiagnosticsClient"
 
@@ -203,6 +219,13 @@ struct IOTrackingCallSiteInfo {
 #define kIOWireTrackingName     "IOWire"
 #define kIOMapTrackingName      "IOMap"
 
+
+enum{
+	kIOTrackingLeakScanStart       = 0x00000001,
+	kIOTrackingLeakScanEnd         = 0x00000002,
+};
+
+extern void    (*gIOTrackingLeakScanCallback)(uint32_t notification);
 
 enum{
 	kIOTrackingExcludeNames      = 0x00000001,

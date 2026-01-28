@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 1998-2019 Apple Inc. All rights reserved.
+ * Copyright (c) 1998-2020 Apple Inc. All rights reserved.
  *
  * @APPLE_OSREFERENCE_LICENSE_HEADER_START@
  *
@@ -54,16 +54,18 @@
 #include <IOKit/IOServicePM.h>
 #include <IOKit/IOReportTypes.h>
 #include <DriverKit/IOService.h>
+#include <libkern/c++/OSPtr.h>
+
+#if __cplusplus >= 201703L
+extern "C++" {
+#include <libkern/c++/OSSharedPtr.h>
+}
+#endif
 
 extern "C" {
 #include <kern/thread_call.h>
 }
 
-#include <Availability.h>
-
-#ifndef __MAC_OS_X_VERSION_MIN_REQUIRED
-#error "Missing macOS target version"
-#endif
 
 #ifndef UINT64_MAX
 #define UINT64_MAX        18446744073709551615ULL
@@ -80,7 +82,8 @@ enum {
 	kIOServiceRegisteredState   = 0x00000002,
 	kIOServiceMatchedState  = 0x00000004,
 	kIOServiceFirstPublishState = 0x00000008,
-	kIOServiceFirstMatchState   = 0x00000010
+	kIOServiceFirstMatchState   = 0x00000010,
+	kIOServiceReservedMatchState   = 0x80000000,
 };
 
 enum {
@@ -91,11 +94,13 @@ enum {
 	kIOServiceRequired      = 0x00000001,
 	kIOServiceTerminate     = 0x00000004,
 	kIOServiceTerminateWithRematch = 0x00000010,
+	kIOServiceTerminateWithRematchCurrentDext = 0x00000020,
 
 	// options for registerService() & terminate()
 	kIOServiceSynchronous   = 0x00000002,
 	// options for registerService()
-	kIOServiceAsynchronous  = 0x00000008
+	kIOServiceAsynchronous  = 0x00000008,
+	kIOServiceDextRequirePowerForMatching = 0x00000010,
 };
 
 // options for open()
@@ -138,11 +143,13 @@ extern const OSSymbol *     gIODEXTMatchCountKey;
 extern const OSSymbol *     gIOUserClientClassKey;
 
 extern const OSSymbol *     gIOUserClassKey;
+extern const OSSymbol *     gIOUserClassesKey;
 extern const OSSymbol *     gIOUserServerClassKey;
 extern const OSSymbol *     gIOUserServerNameKey;
 extern const OSSymbol *     gIOUserServerTagKey;
-extern const OSSymbol *     gIOUserServerCDHashKey;
 extern const OSSymbol *     gIOUserUserClientKey;
+extern const OSSymbol *     gIOAssociatedServicesKey;
+extern const OSSymbol *     gIOUserServerPreserveUserspaceRebootKey;
 
 extern const OSSymbol *     gIOKitDebugKey;
 extern const OSSymbol *     gIOServiceKey;
@@ -169,6 +176,9 @@ extern const OSSymbol *     gIOInterruptSpecifiersKey;
 
 extern const OSSymbol *     gIOSupportedPropertiesKey;
 extern const OSSymbol *     gIOUserServicePropertiesKey;
+extern const OSSymbol *     gIOCompatibilityMatchKey;
+extern const OSSymbol *     gIOCompatibilityPropertiesKey;
+extern const OSSymbol *     gIOPathKey;
 
 extern const OSSymbol *     gIOBSDKey;
 extern const OSSymbol *     gIOBSDNameKey;
@@ -176,11 +186,20 @@ extern const OSSymbol *     gIOBSDMajorKey;
 extern const OSSymbol *     gIOBSDMinorKey;
 extern const OSSymbol *     gIOBSDUnitKey;
 
+extern const OSSymbol *     gIOUserClientEntitlementsKey;
 extern const OSSymbol *     gIODriverKitEntitlementKey;
 extern const OSSymbol *     gIOServiceDEXTEntitlementsKey;
 extern const OSSymbol *     gIODriverKitUserClientEntitlementsKey;
 extern const OSSymbol *     gIODriverKitUserClientEntitlementAllowAnyKey;
+extern const OSSymbol *     gIODriverKitRequiredEntitlementsKey;
+extern const OSSymbol *     gIODriverKitTestDriverEntitlementKey;
+extern const OSSymbol *     gIODriverKitUserClientEntitlementCommunicatesWithDriversKey;
+extern const OSSymbol *     gIODriverKitUserClientEntitlementAllowThirdPartyUserClientsKey;
 extern const OSSymbol *     gIOMatchDeferKey;
+extern const OSSymbol *     gIOExclaveAssignedKey;
+
+extern const OSSymbol *     gIOAllCPUInitializedKey;
+
 
 extern SInt32 IOServiceOrdering( const OSMetaClassBase * inObj1, const OSMetaClassBase * inObj2, void * ref );
 
@@ -189,7 +208,11 @@ typedef void (*IOInterruptAction)( OSObject * target, void * refCon,
 
 #ifdef __BLOCKS__
 typedef void (^IOInterruptActionBlock)(IOService * nub, int source);
+typedef kern_return_t (^IOStateNotificationHandler)(void);
 #endif /* __BLOCKS__ */
+
+typedef void * IOStateNotificationListenerRef;
+class IOStateNotificationItem;
 
 /*! @typedef IOServiceNotificationHandler
  *   @param target Reference supplied when the notification was registered.
@@ -228,9 +251,16 @@ typedef IOReturn (^IOServiceInterestHandlerBlock)( uint32_t messageType, IOServi
 
 typedef void (*IOServiceApplierFunction)(IOService * service, void * context);
 typedef void (*OSObjectApplierFunction)(OSObject * object, void * context);
+#ifdef __BLOCKS__
+typedef void (^IOServiceApplierBlock)(IOService * service);
+typedef void (^OSObjectApplierBlock)(OSObject * object);
+#endif /* __BLOCKS__ */
+
 
 class IOUserClient;
 class IOPlatformExpert;
+class IOUserServerCheckInToken;
+class IOInterruptEventSource;
 
 /*! @class IOService
  *   @abstract The base class for most I/O Kit families, devices, and drivers.
@@ -342,6 +372,8 @@ class IOPlatformExpert;
 struct IOInterruptAccountingData;
 struct IOInterruptAccountingReporter;
 struct OSObjectUserVars;
+struct IOServiceStateChangeVars;
+struct IOInterruptSourcePrivate;
 
 class IOService : public IORegistryEntry
 {
@@ -351,21 +383,7 @@ protected:
 /*! @struct ExpansionData
  *   @discussion This structure will be used to expand the capablilties of this class in the future.
  */
-	struct ExpansionData {
-		uint64_t authorizationID;
-		/*
-		 * Variables associated with interrupt accounting.  Consists of an array
-		 * (that pairs reporters with opaque "statistics" objects), the count for
-		 * the array, and a lock to guard both of the former variables.  The lock
-		 * is necessary as IOReporting will not update reports in a manner that is
-		 * synchonized with the service (i.e, on a workloop).
-		 */
-		IOLock * interruptStatisticsLock;
-		IOInterruptAccountingReporter * interruptStatisticsArray;
-		int interruptStatisticsArrayCount;
-
-		OSObjectUserVars * uvars;
-	};
+	struct ExpansionData;
 
 /*! @var reserved
  *   Reserved for future use.  (Internal use only)  */
@@ -434,7 +452,6 @@ public:
 	virtual SInt32 nextIdleTimeout(AbsoluteTime currentTime,
 	    AbsoluteTime lastActivity, unsigned int powerState);
 
-#if __MAC_OS_X_VERSION_MIN_REQUIRED >= __MAC_10_5
 /*! @function systemWillShutdown
  *   @availability Mac OS X v10.5 and later
  *   @abstract Notifies members of the power plane of system shutdown and restart.
@@ -444,9 +461,7 @@ public:
  *   @param specifier <code>kIOMessageSystemWillPowerOff</code> or <code>kIOMessageSystemWillRestart</code>. */
 
 	virtual void systemWillShutdown( IOOptionBits specifier );
-#endif
 
-#if __MAC_OS_X_VERSION_MIN_REQUIRED >= __MAC_10_6
 /*! @function copyClientWithCategory
  *   @availability Mac OS X v10.6 and later
  *   @param category An OSSymbol corresponding to an IOMatchCategory matching property.
@@ -454,12 +469,8 @@ public:
  */
 
 	virtual IOService * copyClientWithCategory( const OSSymbol * category );
-#endif
 
 public:
-
-#if __MAC_OS_X_VERSION_MIN_REQUIRED >= __MAC_10_9
-
 /*! @function       configureReport
  *   @abstract       configure IOReporting channels
  *   @availability   SPI on OS X v10.9 / iOS 7 and later
@@ -488,19 +499,22 @@ public:
 	    void                     *result,
 	    void                     *destination);
 
-#endif
+protected:
+
+	/* these are helper methods for DriverKit */
+	IOReturn _ConfigureReport(IOReportChannelList   *channels,
+	    IOReportConfigureAction action,
+	    void                  *result,
+	    void                  *destination);
+	IOReturn _UpdateReport(IOReportChannelList      *channels,
+	    IOReportUpdateAction      action,
+	    void                     *result,
+	    void                     *destination);
 
 private:
 #if __LP64__
-
-#if __MAC_OS_X_VERSION_MIN_REQUIRED >= __MAC_10_9
-	OSMetaClassDeclareReservedUsed(IOService, 0);
-	OSMetaClassDeclareReservedUsed(IOService, 1);
-#else
-	OSMetaClassDeclareReservedUnused(IOService, 0);
-	OSMetaClassDeclareReservedUnused(IOService, 1);
-#endif
-
+	OSMetaClassDeclareReservedUsedX86(IOService, 0);
+	OSMetaClassDeclareReservedUsedX86(IOService, 1);
 	OSMetaClassDeclareReservedUnused(IOService, 2);
 	OSMetaClassDeclareReservedUnused(IOService, 3);
 	OSMetaClassDeclareReservedUnused(IOService, 4);
@@ -508,31 +522,14 @@ private:
 	OSMetaClassDeclareReservedUnused(IOService, 6);
 	OSMetaClassDeclareReservedUnused(IOService, 7);
 #else
-	OSMetaClassDeclareReservedUsed(IOService, 0);
-	OSMetaClassDeclareReservedUsed(IOService, 1);
-	OSMetaClassDeclareReservedUsed(IOService, 2);
-	OSMetaClassDeclareReservedUsed(IOService, 3);
-
-#if __MAC_OS_X_VERSION_MIN_REQUIRED >= __MAC_10_5
-	OSMetaClassDeclareReservedUsed(IOService, 4);
-#else
-	OSMetaClassDeclareReservedUnused(IOService, 4);
-#endif
-
-#if __MAC_OS_X_VERSION_MIN_REQUIRED >= __MAC_10_6
-	OSMetaClassDeclareReservedUsed(IOService, 5);
-#else
-	OSMetaClassDeclareReservedUnused(IOService, 5);
-#endif
-
-#if __MAC_OS_X_VERSION_MIN_REQUIRED >= __MAC_10_9
-	OSMetaClassDeclareReservedUsed(IOService, 6);
-	OSMetaClassDeclareReservedUsed(IOService, 7);
-#else
-	OSMetaClassDeclareReservedUnused(IOService, 6);
-	OSMetaClassDeclareReservedUnused(IOService, 7);
-#endif
-
+	OSMetaClassDeclareReservedUsedX86(IOService, 0);
+	OSMetaClassDeclareReservedUsedX86(IOService, 1);
+	OSMetaClassDeclareReservedUsedX86(IOService, 2);
+	OSMetaClassDeclareReservedUsedX86(IOService, 3);
+	OSMetaClassDeclareReservedUsedX86(IOService, 4);
+	OSMetaClassDeclareReservedUsedX86(IOService, 5);
+	OSMetaClassDeclareReservedUsedX86(IOService, 6);
+	OSMetaClassDeclareReservedUsedX86(IOService, 7);
 #endif
 
 	OSMetaClassDeclareReservedUnused(IOService, 8);
@@ -698,7 +695,6 @@ public:
 
 	virtual bool finalize( IOOptionBits options );
 
-#if __MAC_OS_X_VERSION_MIN_REQUIRED >= __MAC_10_10
 /*! @function init
  *   @abstract Initializes generic IOService data structures (expansion data, etc). */
 	virtual bool init( OSDictionary * dictionary = NULL ) APPLE_KEXT_OVERRIDE;
@@ -707,7 +703,6 @@ public:
  *   @abstract Initializes generic IOService data structures (expansion data, etc). */
 	virtual bool init( IORegistryEntry * from,
 	    const IORegistryPlane * inPlane ) APPLE_KEXT_OVERRIDE;
-#endif
 
 /*! @function free
  *   @abstract Frees data structures that were allocated when power management was initialized on this service. */
@@ -753,6 +748,7 @@ public:
  *   @param delta The delta to be applied to the IOService object's <code>busyState</code>. */
 
 	virtual void adjustBusy( SInt32 delta );
+
 
 	APPLE_KEXT_COMPATIBILITY_VIRTUAL
 	IOReturn waitQuiet(mach_timespec_t * timeout)
@@ -827,14 +823,13 @@ public:
  *   @param priority A constant ordering all notifications of a each type.
  *   @result An instance of an IONotifier object that can be used to control or destroy the notification request. */
 
-	static IONotifier * addNotification(
+	static OSPtr<IONotifier>  addNotification(
 		const OSSymbol * type, OSDictionary * matching,
 		IOServiceNotificationHandler handler,
 		void * target, void * ref = NULL,
 		SInt32 priority = 0 )
 	APPLE_KEXT_DEPRECATED;
 
-#if __MAC_OS_X_VERSION_MIN_REQUIRED >= __MAC_10_6
 /*! @function addMatchingNotification
  *   @abstract Adds a persistant notification handler to be notified of IOService events.
  *   @discussion IOService will deliver notifications of changes in state of an IOService object to registered clients. The type of notification is specified by a symbol, for example <code>gIOMatchedNotification</code> or <code>gIOTerminatedNotification</code>, and notifications will only include IOService objects that match the supplied matching dictionary. Notifications are ordered by a priority set with <code>addNotification</code>. When the notification is installed, its handler will be called with each of any currently existing IOService objects that are in the correct state (eg. registered) and match the supplied matching dictionary, avoiding races between finding preexisting and new IOService events. The notification request is identified by an instance of an IONotifier object, through which it can be enabled, disabled, or removed. <code>addMatchingNotification</code> does not consume a reference on the matching dictionary when the notification is removed, unlike addNotification.
@@ -857,7 +852,6 @@ public:
 		IOServiceMatchingNotificationHandler handler,
 		void * target, void * ref = NULL,
 		SInt32 priority = 0 );
-#endif
 
 
 #ifdef __BLOCKS__
@@ -878,7 +872,6 @@ public:
 		LIBKERN_CONSUMED OSDictionary * matching,
 		mach_timespec_t * timeout = NULL);
 
-#if __MAC_OS_X_VERSION_MIN_REQUIRED >= __MAC_10_6
 /*! @function waitForMatchingService
  *   @abstract Waits for a matching to service to be published.
  *   @discussion Provides a method of waiting for an IOService object matching the supplied matching dictionary to be registered and fully matched.
@@ -886,9 +879,9 @@ public:
  *   @param timeout The maximum time to wait in nanoseconds. Default is to wait forever.
  *   @result A published IOService object matching the supplied dictionary. waitForMatchingService returns a reference to the IOService which should be released by the caller. (Differs from waitForService() which does not retain the returned object.) */
 
-	static IOService * waitForMatchingService( OSDictionary * matching,
+	static OSPtr<IOService>  waitForMatchingService( OSDictionary * matching,
 	    uint64_t timeout = UINT64_MAX);
-#endif
+
 
 /*! @function getMatchingServices
  *   @abstract Finds the set of current published IOService objects matching a matching dictionary.
@@ -896,17 +889,15 @@ public:
  *   @param matching The matching dictionary describing the desired IOService objects.
  *   @result An instance of an iterator over a set of IOService objects. To be released by the caller. */
 
-	static OSIterator * getMatchingServices( OSDictionary * matching );
+	static OSPtr<OSIterator> getMatchingServices( OSDictionary * matching );
 
-#if __MAC_OS_X_VERSION_MIN_REQUIRED >= __MAC_10_9
 /*! @function copyMatchingService
  *   @abstract Finds one of the current published IOService objects matching a matching dictionary.
  *   @discussion Provides a method to find one member of the set of published IOService objects matching the supplied matching dictionary.
  *   @param matching The matching dictionary describing the desired IOService object.
  *   @result The IOService object or NULL. To be released by the caller. */
 
-	static IOService * copyMatchingService( OSDictionary * matching );
-#endif
+	static OSPtr<IOService>  copyMatchingService( OSDictionary * matching );
 
 public:
 /* Helpers to make matching dictionaries for simple cases,
@@ -919,8 +910,20 @@ public:
  *   @param table If zero, <code>serviceMatching</code> creates a matching dictionary and returns a reference to it, otherwise the matching properties are added to the specified dictionary.
  *   @result The matching dictionary created, or passed in, is returned on success, or zero on failure. */
 
-	static OSDictionary * serviceMatching( const char * className,
+	static OSPtr<OSDictionary>  serviceMatching( const char * className,
 	    OSDictionary * table = NULL );
+
+#if __cplusplus >= 201703L
+/*! @function serviceMatching
+ *   @abstract Creates a matching dictionary, or adds matching properties to an existing dictionary, that specify an IOService class match.
+ *   @discussion A very common matching criteria for IOService object is based on its class. <code>serviceMatching</code> creates a matching dictionary that specifies any IOService object of a class, or its subclasses. The class is specified by name, and an existing dictionary may be passed in, in which case the matching properties will be added to that dictionary rather than creating a new one.
+ *   @param className The class name, as a const C string. Class matching is successful on IOService objects of this class or any subclass.
+ *   @param table If zero, <code>serviceMatching</code> creates a matching dictionary and returns a reference to it, otherwise the matching properties are added to the specified dictionary.
+ *   @result The matching dictionary created, or passed in, is returned on success, or zero on failure. */
+
+	static OSSharedPtr<OSDictionary> serviceMatching( const char * className,
+	    OSSharedPtr<OSDictionary> table);
+#endif
 
 /*! @function serviceMatching
  *   @abstract Creates a matching dictionary, or adds matching properties to an existing dictionary, that specify an IOService class match.
@@ -929,8 +932,20 @@ public:
  *   @param table If zero, <code>serviceMatching</code> creates a matching dictionary and returns a reference to it, otherwise the matching properties are added to the specified dictionary.
  *   @result The matching dictionary created, or passed in, is returned on success, or zero on failure. */
 
-	static OSDictionary * serviceMatching( const OSString * className,
+	static OSPtr<OSDictionary>  serviceMatching( const OSString * className,
 	    OSDictionary * table = NULL );
+
+#if __cplusplus >= 201703L
+/*! @function serviceMatching
+ *   @abstract Creates a matching dictionary, or adds matching properties to an existing dictionary, that specify an IOService class match.
+ *   @discussion A very common matching criteria for IOService object is based on its class. <code>serviceMatching</code> creates a matching dictionary that specifies any IOService of a class, or its subclasses. The class is specified by name, and an existing dictionary may be passed in, in which case the matching properties will be added to that dictionary rather than creating a new one.
+ *   @param className The class name, as an OSString (which includes OSSymbol). Class matching is successful on IOService objects of this class or any subclass.
+ *   @param table If zero, <code>serviceMatching</code> creates a matching dictionary and returns a reference to it, otherwise the matching properties are added to the specified dictionary.
+ *   @result The matching dictionary created, or passed in, is returned on success, or zero on failure. */
+
+	static OSSharedPtr<OSDictionary> serviceMatching( const OSString * className,
+	    OSSharedPtr<OSDictionary> table);
+#endif
 
 /*! @function nameMatching
  *   @abstract Creates a matching dictionary, or adds matching properties to an existing dictionary, that specify an IOService name match.
@@ -939,8 +954,20 @@ public:
  *   @param table If zero, <code>nameMatching</code> creates a matching dictionary and returns a reference to it, otherwise the matching properties are added to the specified dictionary.
  *   @result The matching dictionary created, or passed in, is returned on success, or zero on failure. */
 
-	static OSDictionary * nameMatching( const char * name,
+	static OSPtr<OSDictionary>  nameMatching( const char * name,
 	    OSDictionary * table = NULL );
+
+#if __cplusplus >= 201703L
+/*! @function nameMatching
+ *   @abstract Creates a matching dictionary, or adds matching properties to an existing dictionary, that specify an IOService name match.
+ *   @discussion A very common matching criteria for IOService object is based on its name. <code>nameMatching</code> creates a matching dictionary that specifies any IOService object which responds successfully to the @link //apple_ref/cpp/instm/IORegistryEntry/compareName/virtualbool/(OSString*,OSString**) IORegistryEntry::compareName@/link method. An existing dictionary may be passed in, in which case the matching properties will be added to that dictionary rather than creating a new one.
+ *   @param name The service's name, as a const C string. Name matching is successful on IOService objects that respond successfully to the <code>IORegistryEntry::compareName</code> method.
+ *   @param table If zero, <code>nameMatching</code> creates a matching dictionary and returns a reference to it, otherwise the matching properties are added to the specified dictionary.
+ *   @result The matching dictionary created, or passed in, is returned on success, or zero on failure. */
+
+	static OSSharedPtr<OSDictionary> nameMatching( const char * name,
+	    OSSharedPtr<OSDictionary> table);
+#endif
 
 /*! @function nameMatching
  *   @abstract Creates a matching dictionary, or adds matching properties to an existing dictionary, that specify an IOService name match.
@@ -949,8 +976,20 @@ public:
  *   @param table If zero, <code>nameMatching</code> creates a matching dictionary and returns a reference to it, otherwise the matching properties are added to the specified dictionary.
  *   @result The matching dictionary created, or passed in, is returned on success, or zero on failure. */
 
-	static OSDictionary * nameMatching( const OSString* name,
+	static OSPtr<OSDictionary>  nameMatching( const OSString* name,
 	    OSDictionary * table = NULL );
+
+#if __cplusplus >= 201703L
+/*! @function nameMatching
+ *   @abstract Creates a matching dictionary, or adds matching properties to an existing dictionary, that specify an IOService name match.
+ *   @discussion A very common matching criteria for IOService object is based on its name. <code>nameMatching</code> creates a matching dictionary that specifies any IOService object which responds successfully to the @link //apple_ref/cpp/instm/IORegistryEntry/compareName/virtualbool/(OSString*,OSString**) IORegistryEntry::compareName@/link method. An existing dictionary may be passed in, in which case the matching properties will be added to that dictionary rather than creating a new one.
+ *   @param name The service's name, as an OSString (which includes OSSymbol). Name matching is successful on IOService objects that respond successfully to the <code>IORegistryEntry::compareName</code> method.
+ *   @param table If zero, <code>nameMatching</code> creates a matching dictionary and returns a reference to it, otherwise the matching properties are added to the specified dictionary.
+ *   @result The matching dictionary created, or passed in, is returned on success, or zero on failure. */
+
+	static OSSharedPtr<OSDictionary> nameMatching( const OSString* name,
+	    OSSharedPtr<OSDictionary> table);
+#endif
 
 /*! @function resourceMatching
  *   @abstract Creates a matching dictionary, or adds matching properties to an existing dictionary, that specify a resource service match.
@@ -959,8 +998,20 @@ public:
  *   @param table If zero, <code>resourceMatching</code> creates a matching dictionary and returns a reference to it, otherwise the matching properties are added to the specified dictionary.
  *   @result The matching dictionary created, or passed in, is returned on success, or zero on failure. */
 
-	static OSDictionary * resourceMatching( const char * name,
+	static OSPtr<OSDictionary>  resourceMatching( const char * name,
 	    OSDictionary * table = NULL );
+
+#if __cplusplus >= 201703L
+/*! @function resourceMatching
+ *   @abstract Creates a matching dictionary, or adds matching properties to an existing dictionary, that specify a resource service match.
+ *   @discussion IOService maintains a resource service IOResources that allows objects to be published and found globally in the I/O Kit based on a name, using the standard IOService matching and notification calls.
+ *   @param name The resource name, as a const C string. Resource matching is successful when an object by that name has been published with the <code>publishResource</code> method.
+ *   @param table If zero, <code>resourceMatching</code> creates a matching dictionary and returns a reference to it, otherwise the matching properties are added to the specified dictionary.
+ *   @result The matching dictionary created, or passed in, is returned on success, or zero on failure. */
+
+	static OSSharedPtr<OSDictionary> resourceMatching( const char * name,
+	    OSSharedPtr<OSDictionary> table);
+#endif
 
 /*! @function resourceMatching
  *   @abstract Creates a matching dictionary, or adds matching properties to an existing dictionary, that specify a resource service match.
@@ -969,8 +1020,20 @@ public:
  *   @param table If zero, <code>resourceMatching</code> creates a matching dictionary and returns a reference to it, otherwise the matching properties are added to the specified dictionary.
  *   @result The matching dictionary created, or passed in, is returned on success, or zero on failure. */
 
-	static OSDictionary * resourceMatching( const OSString * name,
+	static OSPtr<OSDictionary>  resourceMatching( const OSString * name,
 	    OSDictionary * table = NULL );
+
+#if __cplusplus >= 201703L
+/*! @function resourceMatching
+ *   @abstract Creates a matching dictionary, or adds matching properties to an existing dictionary, that specify a resource service match.
+ *   @discussion IOService maintains a resource service IOResources that allows objects to be published and found globally in the I/O Kit based on a name, using the standard IOService matching and notification calls.
+ *   @param name The resource name, as an OSString (which includes OSSymbol). Resource matching is successful when an object by that name has been published with the <code>publishResource</code> method.
+ *   @param table If zero, <code>resourceMatching</code> creates a matching dictionary and returns a reference to it, otherwise the matching properties are added to the specified dictionary.
+ *   @result The matching dictionary created, or passed in, is returned on success, or zero on failure. */
+
+	static OSSharedPtr<OSDictionary> resourceMatching( const OSString * name,
+	    OSSharedPtr<OSDictionary> table);
+#endif
 
 
 /*! @function propertyMatching
@@ -981,8 +1044,21 @@ public:
  *   @param table If zero, nameMatching will create a matching dictionary and return a reference to it, otherwise the matching properties are added to the specified dictionary.
  *   @result The matching dictionary created, or passed in, is returned on success, or zero on failure. */
 
-	static OSDictionary * propertyMatching( const OSSymbol * key, const OSObject * value,
+	static OSPtr<OSDictionary>  propertyMatching( const OSSymbol * key, const OSObject * value,
 	    OSDictionary * table = NULL );
+
+#if __cplusplus >= 201703L
+/*! @function propertyMatching
+ *   @abstract Creates a matching dictionary, or adds matching properties to an existing dictionary, that specify an IOService phandle match.
+ *   @discussion TODO A very common matching criteria for IOService is based on its name. nameMatching will create a matching dictionary that specifies any IOService which respond successfully to the IORegistryEntry method compareName. An existing dictionary may be passed in, in which case the matching properties will be added to that dictionary rather than creating a new one.
+ *   @param key The service's phandle, as a const UInt32. PHandle matching is successful on IOService objects that respond successfully to the IORegistryEntry method compareName.
+ *   @param value The service's phandle, as a const UInt32. PHandle matching is successful on IOService's which respond successfully to the IORegistryEntry method compareName.
+ *   @param table If zero, nameMatching will create a matching dictionary and return a reference to it, otherwise the matching properties are added to the specified dictionary.
+ *   @result The matching dictionary created, or passed in, is returned on success, or zero on failure. */
+
+	static OSSharedPtr<OSDictionary>  propertyMatching( const OSSymbol * key, const OSObject * value,
+	    OSSharedPtr<OSDictionary> table);
+#endif
 
 /*! @function registryEntryIDMatching
  *   @abstract Creates a matching dictionary, or adds matching properties to an existing dictionary, that specify a IORegistryEntryID match.
@@ -994,6 +1070,18 @@ public:
 	static OSDictionary * registryEntryIDMatching( uint64_t entryID,
 	    OSDictionary * table = NULL );
 
+#if __cplusplus >= 201703L
+/*! @function registryEntryIDMatching
+ *   @abstract Creates a matching dictionary, or adds matching properties to an existing dictionary, that specify a IORegistryEntryID match.
+ *   @discussion <code>registryEntryIDMatching</code> creates a matching dictionary that specifies the IOService object with the assigned registry entry ID (returned by <code>IORegistryEntry::getRegistryEntryID()</code>). An existing dictionary may be passed in, in which case the matching properties will be added to that dictionary rather than creating a new one.
+ *   @param entryID The service's ID. Matching is successful on the IOService object that return that ID from the <code>IORegistryEntry::getRegistryEntryID()</code> method.
+ *   @param table If zero, <code>registryEntryIDMatching</code> creates a matching dictionary and returns a reference to it, otherwise the matching properties are added to the specified dictionary.
+ *   @result The matching dictionary created, or passed in, is returned on success, or zero on failure. */
+
+	static OSSharedPtr<OSDictionary> registryEntryIDMatching( uint64_t entryID,
+	    OSSharedPtr<OSDictionary> table);
+#endif
+
 
 /*! @function addLocation
  *   @abstract Adds a location matching property to an existing dictionary.
@@ -1001,7 +1089,7 @@ public:
  *   @param table The matching properties are added to the specified dictionary, which must be non-zero.
  *   @result The location matching dictionary created is returned on success, or zero on failure. */
 
-	static OSDictionary * addLocation( OSDictionary * table );
+	static OSPtr<OSDictionary>  addLocation( OSDictionary * table );
 
 /* Helpers for matching dictionaries. */
 
@@ -1070,14 +1158,14 @@ public:
  *   @discussion For those few IOService objects that obtain service from multiple providers, this method supplies an iterator over a client's providers.
  *   @result An iterator over the providers of the client, or zero if there is a resource failure. The iterator must be released when the iteration is finished. All objects returned by the iteration are retained while the iterator is valid, though they may no longer be attached during the iteration. */
 
-	virtual OSIterator * getProviderIterator( void ) const;
+	virtual OSPtr<OSIterator> getProviderIterator( void ) const;
 
 /*! @function getOpenProviderIterator
  *   @abstract Returns an iterator over an client's providers that are currently opened by the client.
  *   @discussion For those few IOService objects that obtain service from multiple providers, this method supplies an iterator over a client's providers, locking each in turn with @link lockForArbitration lockForArbitration@/link and returning those that have been opened by the client.
  *   @result An iterator over the providers the client has open, or zero if there is a resource failure. The iterator must be released when the iteration is finished. All objects returned by the iteration are retained while the iterator is valid, and the current entry in the iteration is locked with <code>lockForArbitration</code>, protecting it from state changes. */
 
-	virtual OSIterator * getOpenProviderIterator( void ) const;
+	virtual OSPtr<OSIterator> getOpenProviderIterator( void ) const;
 
 /*! @function getClient
  *   @abstract Returns an IOService object's primary client.
@@ -1091,14 +1179,14 @@ public:
  *   @discussion For IOService objects that may have multiple clients, this method supplies an iterator over a provider's clients.
  *   @result An iterator over the clients of the provider, or zero if there is a resource failure. The iterator must be released when the iteration is finished. All objects returned by the iteration are retained while the iterator is valid, though they may no longer be attached during the iteration. */
 
-	virtual OSIterator * getClientIterator( void ) const;
+	virtual OSPtr<OSIterator> getClientIterator( void ) const;
 
 /*! @function getOpenClientIterator
  *   @abstract Returns an iterator over a provider's clients that currently have opened the provider.
  *   @discussion For IOService objects that may have multiple clients, this method supplies an iterator over a provider's clients, locking each in turn with @link lockForArbitration lockForArbitration@/link and returning those that have opened the provider.
  *   @result An iterator over the clients that have opened the provider, or zero if there is a resource failure. The iterator must be released when the iteration is finished. All objects returned by the iteration are retained while the iterator is valid, and the current entry in the iteration is locked with <code>lockForArbitration</code>, protecting it from state changes. */
 
-	virtual OSIterator * getOpenClientIterator( void ) const;
+	virtual OSPtr<OSIterator> getOpenClientIterator( void ) const;
 
 /*! @function callPlatformFunction
  *   @abstract Calls the platform function with the given name.
@@ -1147,6 +1235,8 @@ public:
  *   @result A pointer to the IOResources instance. It should not be released by the caller. */
 
 	static IOService * getResourceService( void );
+
+	static IOService * getSystemStateNotificationService(void);
 
 /* Allocate resources for a matched service */
 
@@ -1322,12 +1412,12 @@ public:
 	virtual IOReturn messageClients( UInt32 type,
 	    void * argument = NULL, vm_size_t argSize = 0 );
 
-	virtual IONotifier * registerInterest( const OSSymbol * typeOfInterest,
+	virtual OSPtr<IONotifier> registerInterest( const OSSymbol * typeOfInterest,
 	    IOServiceInterestHandler handler,
 	    void * target, void * ref = NULL );
 
 #ifdef __BLOCKS__
-	IONotifier * registerInterest(const OSSymbol * typeOfInterest,
+	OSPtr<IONotifier>  registerInterest(const OSSymbol * typeOfInterest,
 	    IOServiceInterestHandlerBlock handler);
 #endif /* __BLOCKS__ */
 
@@ -1336,6 +1426,11 @@ public:
 
 	virtual void applyToClients( IOServiceApplierFunction applier,
 	    void * context );
+
+#ifdef __BLOCKS__
+	void applyToProviders(IOServiceApplierBlock applier);
+	void applyToClients(IOServiceApplierBlock applier);
+#endif /* __BLOCKS__ */
 
 	virtual void applyToInterested( const OSSymbol * typeOfInterest,
 	    OSObjectApplierFunction applier,
@@ -1364,6 +1459,14 @@ public:
 	    UInt32 type,
 	    LIBKERN_RETURNS_RETAINED IOUserClient ** handler );
 
+	IOReturn newUserClient( task_t owningTask, void * securityID,
+	    UInt32 type, OSDictionary * properties,
+	    OSSharedPtr<IOUserClient>& handler );
+
+	IOReturn newUserClient( task_t owningTask, void * securityID,
+	    UInt32 type,
+	    OSSharedPtr<IOUserClient>& handler );
+
 /* Return code utilities */
 
 /*! @function stringFromReturn
@@ -1383,6 +1486,9 @@ public:
 	virtual int errnoFromReturn( IOReturn rtn );
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+
+
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /* * * * * * * * * * end of IOService API  * * * * * * * */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
@@ -1394,8 +1500,8 @@ public:
 /* overrides */
 	virtual bool serializeProperties( OSSerialize * s ) const APPLE_KEXT_OVERRIDE;
 
-	void   requireMaxBusStall(UInt32 ns);
-	void   requireMaxInterruptDelay(uint32_t ns);
+	IOReturn   requireMaxBusStall(UInt32 ns);
+	IOReturn   requireMaxInterruptDelay(uint32_t ns);
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /* * * * * * * * * * * * Internals * * * * * * * * * * * */
@@ -1409,7 +1515,7 @@ private:
 	bool checkResource( OSObject * matching );
 
 	APPLE_KEXT_COMPATIBILITY_VIRTUAL
-	void probeCandidates( OSOrderedSet * matches );
+	void probeCandidates( LIBKERN_CONSUMED OSOrderedSet * matches );
 	APPLE_KEXT_COMPATIBILITY_VIRTUAL
 	bool startCandidate( IOService * candidate );
 
@@ -1429,22 +1535,30 @@ private:
 	APPLE_KEXT_COMPATIBILITY_VIRTUAL
 	void doServiceTerminate( IOOptionBits options );
 
+	bool hasParent(IOService * root);
+	static void setRootMedia(IOService * root);
+	static void publishHiddenMedia(IOService * parent);
+	static bool publishHiddenMediaApplier(const OSObject * entry, void * context);
+	bool canTerminateForReplacement(IOService * client);
+	void unregisterAllInterrupts(void);
+
 private:
 
 	bool matchPassive(OSDictionary * table, uint32_t options);
 	bool matchInternal(OSDictionary * table, uint32_t options, unsigned int * did);
 	static bool instanceMatch(const OSObject * entry, void * context);
+	OSDictionary * _copyPropertiesForMatching(void);
 
-	static OSObject * copyExistingServices( OSDictionary * matching,
+	static OSPtr<OSObject>  copyExistingServices( OSDictionary * matching,
 	    IOOptionBits inState, IOOptionBits options = 0 );
 
-	static IONotifier * setNotification(
+	static OSPtr<IONotifier>  setNotification(
 		const OSSymbol * type, OSDictionary * matching,
 		IOServiceMatchingNotificationHandler handler,
 		void * target, void * ref,
 		SInt32 priority = 0 );
 
-	static IONotifier * doInstallNotification(
+	static OSPtr<IONotifier>  doInstallNotification(
 		const OSSymbol * type, OSDictionary * matching,
 		IOServiceMatchingNotificationHandler handler,
 		void * target, void * ref,
@@ -1453,11 +1567,15 @@ private:
 	static bool syncNotificationHandler( void * target, void * ref,
 	    IOService * newService, IONotifier * notifier  );
 
+	static void userServerCheckInTokenCancellationHandler(
+		IOUserServerCheckInToken * token,
+		void * ref);
+
 	APPLE_KEXT_COMPATIBILITY_VIRTUAL
 	void deliverNotification( const OSSymbol * type,
 	    IOOptionBits orNewState, IOOptionBits andNewState );
 
-	OSArray * copyNotifiers(const OSSymbol * type,
+	OSPtr<OSArray>  copyNotifiers(const OSSymbol * type,
 	    IOOptionBits orNewState, IOOptionBits andNewState);
 
 	bool invokeNotifiers(OSArray * willSend[]);
@@ -1472,7 +1590,8 @@ private:
 
 	IOReturn waitForState( UInt32 mask, UInt32 value, uint64_t timeout );
 
-	UInt32 _adjustBusy( SInt32 delta );
+	UInt32 _adjustBusy(SInt32 delta);
+	UInt32 _adjustBusy(SInt32 delta, bool unlock);
 
 	bool terminatePhase1( IOOptionBits options = 0 );
 	void scheduleTerminatePhase2( IOOptionBits options = 0 );
@@ -1903,5 +2022,6 @@ public:
 
 	virtual void powerChangeDone( unsigned long stateNumber );
 };
+
 
 #endif /* ! _IOKIT_IOSERVICE_H */

@@ -3,9 +3,9 @@
  
      Contains:   Master include for vecLib framework
  
-     Version:    vecLib-735.140
+     Version:    vecLib-1068.0
  
-     Copyright:  Copyright (c) 2000-2020 by Apple Inc. All rights reserved.
+     Copyright:  Copyright (c) 2000-2024 by Apple Inc. All rights reserved.
  
      Bugs:       For bug reports, consult the following page on
                  the World Wide Web:
@@ -18,7 +18,9 @@
 #ifndef __VECLIBTYPES__
 #define __VECLIBTYPES__
 
-#include <os/availability.h>
+#if __has_include(<os/availability.h>)
+#  include <os/availability.h>
+#endif // __has_include(<os/availability.h>)
 
 #if PRAGMA_ONCE
 #pragma once

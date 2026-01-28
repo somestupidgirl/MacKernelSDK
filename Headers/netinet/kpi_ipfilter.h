@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2008-2017 Apple Inc. All rights reserved.
+ * Copyright (c) 2008-2021 Apple Inc. All rights reserved.
  *
  * @APPLE_OSREFERENCE_LICENSE_HEADER_START@
  *
@@ -37,9 +37,7 @@
 #define __KPI_IPFILTER__
 
 #include <Availability.h>
-#ifndef __NKE_API_DEPRECATED
-#define __NKE_API_DEPRECATED
-#endif
+#define __NKE_API_DEPRECATED __API_DEPRECATED("Network Kernel Extension KPI is deprecated", macos(10.4, 10.15))
 
 /*
  * ipf_pktopts
@@ -216,6 +214,6 @@ __NKE_API_DEPRECATED;
 extern errno_t ipf_inject_output(mbuf_t data, ipfilter_t filter_ref,
     ipf_pktopts_t options)
 __NKE_API_DEPRECATED;
-
 __END_DECLS
+#undef __NKE_API_DEPRECATED
 #endif /* __KPI_IPFILTER__ */

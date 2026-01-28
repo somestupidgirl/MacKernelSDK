@@ -69,6 +69,7 @@
 #include <machine/types.h>      /* user_time_t */
 #include <stdint.h>             /* uint64_t */
 
+
 /*
  * [XSI] The fd_set type shall be defined as described in <sys/select.h>.
  * The timespec structure shall be defined as described in <time.h>
@@ -130,9 +131,13 @@ struct  itimerval {
 	(ts)->tv_sec = (tv)->tv_sec;                                    \
 	(ts)->tv_nsec = (tv)->tv_usec * 1000;                           \
 }
+#define TIMEVAL64_TO_TIMESPEC(tv, ts){                                                                  \
+	(ts)->tv_sec = (time_t)((tv)->tv_sec);                                          \
+	(ts)->tv_nsec = (tv)->tv_usec * 1000;                                           \
+}
 #define TIMESPEC_TO_TIMEVAL(tv, ts) {                                   \
 	(tv)->tv_sec = (ts)->tv_sec;                                    \
-	(tv)->tv_usec = (ts)->tv_nsec / 1000;                           \
+	(tv)->tv_usec = (__darwin_suseconds_t)((ts)->tv_nsec / 1000);   \
 }
 
 struct timezone {
@@ -207,6 +212,7 @@ void    timevalfix(struct timeval *t1);
 __END_DECLS
 
 #endif /* (!_POSIX_C_SOURCE || _DARWIN_C_SOURCE) */
+
 
 
 #endif /* !_SYS_TIME_H_ */

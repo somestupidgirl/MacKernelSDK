@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2008-2017 Apple Computer, Inc. All rights reserved.
+ * Copyright (c) 2008-2021 Apple Computer, Inc. All rights reserved.
  *
  * @APPLE_OSREFERENCE_LICENSE_HEADER_START@
  *
@@ -54,11 +54,10 @@
 
 #include <sys/kernel_types.h>
 #include <sys/kpi_socket.h>
+#include <sys/ioccom.h>
 
 #include <Availability.h>
-#ifndef __NKE_API_DEPRECATED
-#define __NKE_API_DEPRECATED
-#endif
+#define __NKE_API_DEPRECATED __API_DEPRECATED("Network Kernel Extension KPI is deprecated", macos(10.4, 10.15))
 
 struct sockaddr;
 
@@ -453,7 +452,7 @@ typedef errno_t (*sf_listen_func)(void *cookie, socket_t so);
  *                       this error.
  */
 typedef errno_t (*sf_ioctl_func)(void *cookie, socket_t so,
-    unsigned long request, const char* argp);
+    unsigned long request, const char*__sized_by(IOCPARM_LEN(request)) argp);
 
 /*!
  *       @typedef sf_accept_func
@@ -713,7 +712,7 @@ __NKE_API_DEPRECATED;
  *       @param length The number of bytes to copy.
  *       @result An errno error or zero upon success.
  */
-extern errno_t sockopt_copyin(sockopt_t sopt, void *data, size_t length)
+extern errno_t sockopt_copyin(sockopt_t sopt, void *__sized_by(length) data, size_t length)
 __NKE_API_DEPRECATED;
 
 /*!
@@ -724,8 +723,9 @@ __NKE_API_DEPRECATED;
  *       @param length The number of bytes to copy.
  *       @result An errno error or zero upon success.
  */
-extern errno_t sockopt_copyout(sockopt_t sopt, void *data, size_t length)
+extern errno_t sockopt_copyout(sockopt_t sopt, void *__sized_by(length) data, size_t length)
 __NKE_API_DEPRECATED;
 
+#undef __NKE_API_DEPRECATED
 __END_DECLS
 #endif /* __KPI_SOCKETFILTER__ */

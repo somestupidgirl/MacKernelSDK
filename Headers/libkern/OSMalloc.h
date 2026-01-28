@@ -30,10 +30,10 @@
 #define LIBKERN_OSMALLOC_h
 
 #include <sys/cdefs.h>
+#include <stdint.h>
 
 __BEGIN_DECLS
 
-#include <stdint.h>
 
 /*!
  * @header
@@ -178,7 +178,6 @@ extern void * OSMalloc(
 	uint32_t    size,
 	OSMallocTag tag) __attribute__((alloc_size(1)));
 
-
 /*!
  * @function OSMalloc_nowait
  *
@@ -188,7 +187,6 @@ extern void * OSMalloc(
 extern void * OSMalloc_nowait(
 	uint32_t    size,
 	OSMallocTag tag) __attribute__((alloc_size(1)));
-
 
 /*!
  * @function OSMalloc_noblock
@@ -218,7 +216,6 @@ extern void * OSMalloc_nowait(
 extern void * OSMalloc_noblock(
 	uint32_t    size,
 	OSMallocTag tag) __attribute__((alloc_size(1)));
-
 
 /*!
  * @function OSFree

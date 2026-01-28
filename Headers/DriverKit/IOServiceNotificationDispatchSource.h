@@ -1,4 +1,4 @@
-/* iig(DriverKit-73.140.1) generated from IOServiceNotificationDispatchSource.iig */
+/* iig(DriverKit-400.0.2) generated from IOServiceNotificationDispatchSource.iig */
 
 /* IOServiceNotificationDispatchSource.iig:1-45 */
 /*
@@ -247,6 +247,12 @@ public:\
     static kern_return_t\
     ServiceNotificationReady_Invoke(const IORPC rpc,\
         OSMetaClassBase * target,\
+        ServiceNotificationReady_Handler func,\
+        const OSMetaClass * targetActionClass);\
+\
+    static kern_return_t\
+    ServiceNotificationReady_Invoke(const IORPC rpc,\
+        OSMetaClassBase * target,\
         ServiceNotificationReady_Handler func);\
 \
     typedef kern_return_t (*CopyNextNotification_Handler)(OSMetaClassBase * target, IOServiceNotificationDispatchSource_CopyNextNotification_Args);\
@@ -288,7 +294,7 @@ public:\
 
 
 
-class IOServiceNotificationDispatchSourceInterface : public OSInterface
+class  IOServiceNotificationDispatchSourceInterface : public OSInterface
 {
 public:
 };
@@ -302,11 +308,15 @@ class IOServiceNotificationDispatchSource : public IODispatchSource, public IOSe
 
 
 public:
+#ifdef IOServiceNotificationDispatchSource_DECLARE_IVARS
+IOServiceNotificationDispatchSource_DECLARE_IVARS
+#else /* IOServiceNotificationDispatchSource_DECLARE_IVARS */
     union
     {
         IOServiceNotificationDispatchSource_IVars * ivars;
         IOServiceNotificationDispatchSource_LocalIVars * lvars;
     };
+#endif /* IOServiceNotificationDispatchSource_DECLARE_IVARS */
 
     using super = IODispatchSource;
 

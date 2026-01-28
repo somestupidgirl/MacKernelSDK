@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2008-2016 Apple Inc. All rights reserved.
+ * Copyright (c) 2008-2024 Apple Inc. All rights reserved.
  *
  * @APPLE_OSREFERENCE_LICENSE_HEADER_START@
  *
@@ -65,6 +65,8 @@
 
 #include <sys/appleapiopts.h>
 #include <sys/sysctl.h>
+#include <netinet/ip_var.h>
+#include <netinet/udp.h>
 
 /*
  * UDP kernel structures and variables.

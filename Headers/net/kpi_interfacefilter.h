@@ -40,9 +40,7 @@
 #include <net/kpi_interface.h>
 
 #include <Availability.h>
-#ifndef __NKE_API_DEPRECATED
-#define __NKE_API_DEPRECATED
-#endif
+#define __NKE_API_DEPRECATED __API_DEPRECATED("Network Kernel Extension KPI is deprecated", macos(10.4, 10.15.4))
 
 struct kev_msg;
 
@@ -222,4 +220,5 @@ extern void iflt_detach(interface_filter_t filter_ref)
 __NKE_API_DEPRECATED;
 
 __END_DECLS
+#undef __NKE_API_DEPRECATED
 #endif /* __KPI_INTERFACEFILTER__ */

@@ -39,6 +39,7 @@
 #include <sys/_types/_u_char.h>
 #include <sys/_types/_u_int16_t.h>
 #include <sys/_types/_u_int32_t.h>
+#include <sys/_types/_u_int64_t.h>
 
 /*
  * Define Controller event subclass, and associated events.
@@ -407,7 +408,8 @@ ctl_deregister(kern_ctl_ref kctlref);
  *               ENOBUFS - The queue is full or there are no free mbufs.
  */
 errno_t
-ctl_enqueuedata(kern_ctl_ref kctlref, u_int32_t unit, void *data, size_t len, u_int32_t flags);
+    ctl_enqueuedata(kern_ctl_ref kctlref, u_int32_t unit, void *__sized_by(len) data,
+    size_t len, u_int32_t flags);
 
 /*!
  *       @function ctl_enqueuembuf

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2000-2019 Apple Computer, Inc. All rights reserved.
+ * Copyright (c) 2000-2024 Apple Computer, Inc. All rights reserved.
  *
  * @APPLE_OSREFERENCE_LICENSE_HEADER_START@
  *
@@ -45,8 +45,11 @@
 #define CPUID_VID_INTEL         "GenuineIntel"
 #define CPUID_VID_AMD           "AuthenticAMD"
 
-#define CPUID_VMM_ID_VMWARE             "VMwareVMware"
+#define CPUID_VMM_ID_VMWARE     "VMwareVMware"
 #define CPUID_VMM_ID_PARALLELS  "Parallels\0\0\0"
+#define CPUID_VMM_ID_HYVE       "bhyve bhyve "
+#define CPUID_VMM_ID_HVF        "HVFHVFHVFHVF"
+#define CPUID_VMM_ID_KVM        "KVMKVMKVM\0\0\0"
 
 #define CPUID_STRING_UNKNOWN    "Unknown CPU Typ"
 
@@ -266,20 +269,50 @@
 #define CPUID_MODEL_KABYLAKE_ULT        0x8E
 #define CPUID_MODEL_KABYLAKE_ULX        0x8E
 #define CPUID_MODEL_KABYLAKE_DT         0x9E
-#if !defined(RC_HIDE_XNU_ICELAKE)
 #define CPUID_MODEL_ICELAKE             0x7E
 #define CPUID_MODEL_ICELAKE_ULT         0x7E
 #define CPUID_MODEL_ICELAKE_ULX         0x7E
 #define CPUID_MODEL_ICELAKE_DT          0x7D
 #define CPUID_MODEL_ICELAKE_H           0x9F
-#endif /* not RC_HIDE_XNU_ICELAKE */
-#if !defined(RC_HIDE_XNU_COMETLAKE)
 #define CPUID_MODEL_COMETLAKE_DT        0xA5
-#endif /* not RC_HIDE_XNU_COMETLAKE */
 
-#define CPUID_VMM_FAMILY_UNKNOWN        0x0
-#define CPUID_VMM_FAMILY_VMWARE         0x1
-#define CPUID_VMM_FAMILY_PARALLELS      0x2
+#define CPUID_VMM_FAMILY_NONE           0x0
+#define CPUID_VMM_FAMILY_UNKNOWN        0x1
+#define CPUID_VMM_FAMILY_VMWARE         0x2
+#define CPUID_VMM_FAMILY_PARALLELS      0x3
+#define CPUID_VMM_FAMILY_HYVE           0x4
+#define CPUID_VMM_FAMILY_HVF            0x5
+#define CPUID_VMM_FAMILY_KVM            0x6
+
+/*
+ * KVM features
+ */
+
+#define CPUID_KVM_FEATURE_PV_UNHALT     _Bit(7)
+
+/*
+ * Apple Paravirtualization CPUID leaves
+ * The base leaf can be placed at any unused 0x100 aligned boundary
+ * in the hypervisor class leaves [0x4000_0000-0x4001_0000].
+ */
+
+#define APPLEPV_INTERFACE_LEAF_INDEX    1
+#define APPLEPV_FEATURES_LEAF_INDEX     2
+#define APPLEPV_LEAF_INDEX_MAX          APPLEPV_FEATURES_LEAF_INDEX
+
+#define APPLEPV_SIGNATURE               "apple-pv-xnu"
+#define APPLEPV_INTERFACE               "AH#1"
+
+/*
+ *  Apple Hypercall Feature Vector:
+ *  Values in ECX:EDX returned by the base leaf
+ */
+
+#define CPUID_LEAF_FEATURE_COREDUMP         _Bit(0)
+#define CPUID_LEAF_FEATURE_XNU_DEBUG        _Bit(1)
+#define CPUID_LEAF_FEATURE_MABS_OFFSET      _Bit(2)
+#define CPUID_LEAF_FEATURE_BOOTSESSIONUUID  _Bit(3)
+
 
 #ifndef ASSEMBLER
 #include <stdint.h>
@@ -380,7 +413,7 @@ typedef struct {
 } cpuid_tsc_leaf_t;
 
 /* Physical CPU info - this is exported out of the kernel (kexts), so be wary of changes */
-typedef struct {
+typedef struct i386_cpu_info {
 	char            cpuid_vendor[16];
 	char            cpuid_brand_string[48];
 	const char      *cpuid_model_string;
@@ -455,7 +488,7 @@ typedef struct {
 	uint64_t                cpuid_leaf7_features;
 	uint64_t                cpuid_leaf7_extfeatures;
 	cpuid_tsc_leaf_t        cpuid_tsc_leaf;
-	cpuid_xsave_leaf_t      cpuid_xsave_leaf[2];
+	cpuid_xsave_leaf_t      cpuid_xsave_leaf[8];
 } i386_cpu_info_t;
 
 
@@ -485,6 +518,10 @@ extern uint32_t         cpuid_cpufamily(void);
 
 extern i386_cpu_info_t  *cpuid_info(void);
 extern void             cpuid_set_info(void);
+extern boolean_t        cpuid_vmm_present(void);
+extern uint32_t         cpuid_vmm_family(void);
+extern uint64_t         cpuid_vmm_get_kvm_features(void);
+extern uint64_t         cpuid_vmm_get_applepv_features(void);
 
 
 #ifdef __cplusplus

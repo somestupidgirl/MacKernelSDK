@@ -3,9 +3,9 @@
 
     Contains:   AltiVec DSP Interfaces
 
-    Version:    vecLib-735.140
+    Version:    vecLib-1068.0
 
-    Copyright:  Copyright (c) 2000-2020 by Apple Inc. All rights reserved.
+    Copyright:  Copyright (c) 2000-2024 by Apple Inc. All rights reserved.
 
     For vDSP documentation, search for "vDSP" at <http://developer.apple.com>
     or search for one of the routine names below.
@@ -199,7 +199,18 @@
 */
 
 
-#include <os/availability.h>
+#if __has_include(<os/availability.h>)
+#  include <os/availability.h>
+#else // __has_include(<os/availability.h>)
+	#if !defined API_AVAILABLE
+	#define API_AVAILABLE(...)
+	#endif
+
+	#if !defined API_DEPRECATED_WITH_REPLACEMENT
+	#define API_DEPRECATED_WITH_REPLACEMENT(...)
+	#endif
+#endif // __has_include(<os/availability.h>)
+
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -244,8 +255,8 @@ extern "C" {
     vDSP_Version0 is a major version number.
     vDSP_Version1 is a minor version number.
 */
-#define vDSP_Version0   735
-#define vDSP_Version1   140
+#define vDSP_Version0   1068
+#define vDSP_Version1   0
 
 
 /*  Define types:
@@ -422,6 +433,19 @@ extern void vDSP_biquadm_SetCoefficientsDouble(
     vDSP_Length                         __nsec,
     vDSP_Length                         __nchn)
         API_AVAILABLE(macos(10.11), ios(9.0));
+
+/*
+    vDSP_biquadm_SetCoefficientsDoubleD will
+    update the filter coefficients within a valid vDSP_biquadm_SetupD object.
+ */
+extern void vDSP_biquadm_SetCoefficientsDoubleD(
+    vDSP_biquadm_SetupD                 __setup,
+    const double                       *__coeffs,
+    vDSP_Length                         __start_sec,
+    vDSP_Length                         __start_chn,
+    vDSP_Length                         __nsec,
+    vDSP_Length                         __nchn)
+        API_AVAILABLE(macos(13.0), ios(16.0));
     
 /*
     vDSP_biquadm_SetTargetsDouble will
@@ -438,6 +462,21 @@ extern void vDSP_biquadm_SetTargetsDouble(
     vDSP_Length                         __nsec,
     vDSP_Length                         __nchn)
         API_AVAILABLE(macos(10.11), ios(9.0));
+
+/*
+    vDSP_biquadm_SetTargetsDoubleD will
+    set the target coefficients within a valid vDSP_biquadm_SetupD object.
+ */
+extern void vDSP_biquadm_SetTargetsDoubleD(
+    vDSP_biquadm_SetupD                 __setup,
+    const double                       *__targets,
+    double                              __interp_rate,
+    double                              __interp_threshold,
+    vDSP_Length                         __start_sec,
+    vDSP_Length                         __start_chn,
+    vDSP_Length                         __nsec,
+    vDSP_Length                         __nchn)
+        API_AVAILABLE(macos(13.0), ios(16.0));
     
 /*
     vDSP_biquadm_SetCoefficientsSingle will
@@ -454,6 +493,21 @@ extern void vDSP_biquadm_SetCoefficientsSingle(
     vDSP_Length                         __nsec,
     vDSP_Length                         __nchn)
         API_AVAILABLE(macos(10.11), ios(9.0));
+
+/*
+    vDSP_biquadm_SetCoefficientsSingleD will
+    update the filter coefficients within a valid vDSP_biquadm_SetupD object.
+ 
+    Coefficients are specified in single precision.
+ */
+extern void vDSP_biquadm_SetCoefficientsSingleD(
+    vDSP_biquadm_SetupD                 __setup,
+    const float                         *__coeffs,
+    vDSP_Length                         __start_sec,
+    vDSP_Length                         __start_chn,
+    vDSP_Length                         __nsec,
+    vDSP_Length                         __nchn)
+        API_AVAILABLE(macos(13.0), ios(16.0));
     
 /*
     vDSP_biquadm_SetTargetsSingle will
@@ -471,6 +525,23 @@ extern void vDSP_biquadm_SetTargetsSingle(
     vDSP_Length                         __nsec,
     vDSP_Length                         __nchn)
         API_AVAILABLE(macos(10.11), ios(9.0));
+
+/*
+    vDSP_biquadm_SetTargetsSingleD will
+    set the target coefficients within a valid vDSP_biquadm_SetupD object.
+    The target values are specified in single precision.
+ */
+extern void vDSP_biquadm_SetTargetsSingleD(
+    vDSP_biquadm_SetupD                 __setup,
+    const float                        *__targets,
+    double                              __interp_rate,
+    double                              __interp_threshold,
+    vDSP_Length                         __start_sec,
+    vDSP_Length                         __start_chn,
+    vDSP_Length                         __nsec,
+    vDSP_Length                         __nchn)
+        API_AVAILABLE(macos(13.0), ios(16.0));
+
 /*
     vDSP_biquadm_SetActiveFilters will set the overall active/inactive filter
     state of a valid vDSP_biquadm_Setup object.
@@ -479,6 +550,15 @@ extern void vDSP_biquadm_SetActiveFilters(
     vDSP_biquadm_Setup                  __setup,
     const bool                         *__filter_states)
         API_AVAILABLE(macos(10.11), ios(9.0));
+
+/*
+    vDSP_biquadm_SetActiveFiltersD will set the overall active/inactive filter
+    state of a valid vDSP_biquadm_SetupD object.
+ */
+extern void vDSP_biquadm_SetActiveFiltersD(
+    vDSP_biquadm_SetupD                __setup,
+    const bool                         *__filter_states)
+        API_AVAILABLE(macos(13.0), ios(16.0));
 
 // Convert a complex array to a complex-split array.
 extern void vDSP_ctoz(

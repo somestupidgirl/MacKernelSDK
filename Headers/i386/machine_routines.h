@@ -51,6 +51,7 @@ boolean_t ml_get_interrupts_enabled(void);
 
 /* Set Interrupts Enabled */
 boolean_t ml_set_interrupts_enabled(boolean_t enable);
+#define ml_set_interrupts_enabled_with_debug(en, dbg) ml_set_interrupts_enabled(en);
 boolean_t ml_early_set_interrupts_enabled(boolean_t enable);
 
 /* Check if running at interrupt context */
@@ -65,5 +66,7 @@ void bzero_phys(
 /* Bytes available on current stack */
 vm_offset_t ml_stack_remaining(void);
 
+
 __END_DECLS
+
 #endif /* _I386_MACHINE_ROUTINES_H_ */

@@ -80,6 +80,9 @@
 #include <libkern/crc.h>
 #include <libkern/copyio.h>
 
+#if defined(__arm__) || defined(__arm64__)
+#include <arm/arch.h> /* for _ARM_ARCH_* */
+#endif
 
 #ifdef __APPLE_API_OBSOLETE
 /* BCD conversions. */
@@ -146,8 +149,7 @@ extern int      ffsll(unsigned long long);
 extern int      fls(unsigned int);
 extern int      flsll(unsigned long long);
 extern u_int32_t        random(void);
-extern int      scanc(u_int, u_char *, const u_char *, int);
-extern int      skpc(int, int, char *);
+extern size_t   scanc(size_t, u_char *, const u_char *, u_char);
 extern long     strtol(const char*, char **, int);
 extern u_long   strtoul(const char *, char **, int);
 extern quad_t   strtoq(const char *, char **, int);
@@ -161,8 +163,21 @@ extern void     url_decode(char *str);
  * couldn't fit in the supplied buffer.
  * Use scnprintf() if you need the actual number of bytes (minus the \0)
  */
-int     snprintf(char *, size_t, const char *, ...) __printflike(3, 4);
-int     scnprintf(char *, size_t, const char *, ...) __printflike(3, 4);
+int     snprintf(char *__counted_by(count), size_t count, const char *, ...) __printflike(3, 4);
+int     scnprintf(char *__counted_by(count), size_t count, const char *, ...) __printflike(3, 4);
+
+/*
+ * Like (v)snprintf, but returns a __null_terminated pointer to `dst` (or NULL
+ * if `count` was 0). This can be used to "finalize" editing a char array and
+ * turn it into a NUL-terminated string when -fbounds-safety is enabled.
+ * Care must be taken to avoid aliasing the character data after the string
+ * has been finalized.
+ */
+const char *
+    tsnprintf(char *__counted_by(count) dst, size_t count, const char *fmt, ...) __printflike(3, 4);
+
+const char *
+    vtsnprintf(char *__counted_by(count) dst, size_t count, const char *fmt, va_list ap) __printflike(3, 0);
 
 /* sprintf() is being deprecated. Please use snprintf() instead. */
 int     sprintf(char *bufp, const char *, ...) __deprecated __printflike(2, 3);
@@ -174,9 +189,7 @@ int     printf(const char *, ...) __printflike(1, 2);
 #define printf(x, ...)  do {} while (0)
 #endif
 
-uint16_t        crc16(uint16_t crc, const void *bufp, size_t len);
 uint32_t        crc32(uint32_t crc, const void *bufp, size_t len);
-
 
 int     copystr(const void *kfaddr, void *kdaddr, size_t len, size_t *done);
 int     copyinstr(const user_addr_t uaddr, void *kaddr, size_t len, size_t *done) OS_WARN_RESULT;
@@ -201,8 +214,13 @@ extern void flush_dcache64(addr64_t, unsigned, int);
 static inline int
 clz(unsigned int num)
 {
+#if (__arm__ || __arm64__)
+	// On ARM, clz(0) is defined to return number of bits in the input type
+	return __builtin_clz(num);
+#else
 	// On Intel, clz(0) is undefined
 	return num ? __builtin_clz(num) : sizeof(num) * CHAR_BIT;
+#endif
 }
 
 

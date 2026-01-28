@@ -36,7 +36,8 @@
 
 class OSCollectionIterator;
 
-typedef OSPtr<OSCollectionIterator> OSCollectionIteratorPtr;
+typedef OSCollectionIterator* OSCollectionIteratorPtr;
+
 
 /*!
  * @header
@@ -63,7 +64,7 @@ typedef OSPtr<OSCollectionIterator> OSCollectionIteratorPtr;
  *
  * @textblock
  * <pre>
- *     OSCollectionIterator * iterator =
+ *     OSPtr <OSCollectionIterator> iterator =
  *         OSCollectionIterator::withCollection(myCollection);
  *     OSObject * object;
  *     while (object = iterator->getNextObject()) {
@@ -73,7 +74,7 @@ typedef OSPtr<OSCollectionIterator> OSCollectionIteratorPtr;
  *     if (!iterator->isValid()) {
  *         // report that collection changed during iteration
  *     }
- *     iterator->release();
+ *     iterator = nullptr;
  * </pre>
  * @/textblock
  *
@@ -99,9 +100,10 @@ class OSCollectionIterator : public OSIterator
 protected:
 // xx-review: Do we want to document these?
 	OSPtr<const OSCollection> collection;
-	void               * collIterator;
+	void * collIterator;
 	unsigned int         initialUpdateStamp;
 	bool                 valid;
+
 
 public:
 /*!
@@ -116,7 +118,7 @@ public:
  * @result
  * A new instance of OSCollectionIterator, or <code>NULL</code> on failure.
  */
-	static OSCollectionIteratorPtr withCollection(const OSCollection * inColl);
+	static OSPtr<OSCollectionIterator> withCollection(const OSCollection * inColl);
 
 
 /*!

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2000-2013 Apple Inc. All rights reserved.
+ * Copyright (c) 2000-2021 Apple Inc. All rights reserved.
  *
  * @APPLE_OSREFERENCE_LICENSE_HEADER_START@
  *
@@ -71,8 +71,11 @@
 #ifndef _SYS_MALLOC_H_
 #define _SYS_MALLOC_H_
 
+#include <sys/cdefs.h>
 #include <sys/appleapiopts.h>
 
+
+__BEGIN_DECLS
 
 /*
  * flags to malloc
@@ -83,31 +86,22 @@
 #define M_NULL          0x0008          /* return NULL if space is unavailable*/
 
 
+#define M_PCB           4       /* protocol control block (smb) */
 #define M_RTABLE        5       /* routing tables */
 #define M_IFADDR        9       /* interface address (IOFireWireIP)*/
+#define M_SONAME        11      /* socket name (smb) */
 #define M_LOCKF         40      /* Byte-range locking structures (msdos) */
 #define M_TEMP          80      /* misc temporary data buffers */
-#define M_KAUTH         100     /* kauth subsystem (smb) */
-#define M_SONAME        11      /* socket name (smb) */
-#define M_PCB           4       /* protocol control block (smb) */
 #define M_UDFNODE       84      /* UDF inodes (udf)*/
 #define M_UDFMNT        85      /* UDF mount structures (udf)*/
+#define M_KAUTH         100     /* kauth subsystem (smb) */
 
-
-
-/*
- * The malloc/free primatives used
- * by the BSD kernel code.
- */
 
 #define MALLOC(space, cast, size, type, flags) \
 	(space) = (cast)_MALLOC(size, type, flags)
 
 #define FREE(addr, type) \
 	_FREE((void *)addr, type)
-
-#define REALLOC(space, cast, addr, size, type, flags) \
-	(space) = (cast)_REALLOC(addr, size, type, flags)
 
 #define MALLOC_ZONE(space, cast, size, type, flags) \
 	(space) = (cast)_MALLOC_ZONE(size, type, flags)
@@ -124,12 +118,6 @@ extern void     _FREE(
 	void            *addr,
 	int             type);
 
-extern void     *_REALLOC(
-	void            *addr,
-	size_t          size,
-	int             type,
-	int             flags);
-
 extern void     *_MALLOC_ZONE(
 	size_t          size,
 	int             type,
@@ -141,6 +129,6 @@ extern void     _FREE_ZONE(
 	int             type);
 
 
-
+__END_DECLS
 
 #endif  /* _SYS_MALLOC_H_ */

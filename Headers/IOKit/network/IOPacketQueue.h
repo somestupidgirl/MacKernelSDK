@@ -47,7 +47,8 @@ struct IOMbufQueue;
     access to the queue between methods that have a "lock" prefix. 
 */
 
-class IOPacketQueue : public OSObject
+
+class __exported IOPacketQueue : public OSObject
 {   
     OSDeclareDefaultStructors( IOPacketQueue )
 
@@ -133,7 +134,7 @@ public:
     @result Returns the packet at the head of the queue. 
 */
 
-    virtual const mbuf_t peek() const;
+    virtual mbuf_t peek() const;
 
 /*! @function prepend
     @abstract Adds a chain of packets to the head of the queue.

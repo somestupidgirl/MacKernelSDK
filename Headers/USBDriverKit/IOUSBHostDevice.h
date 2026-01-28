@@ -1,6 +1,6 @@
-/* iig(DriverKit-73.140.1) generated from IOUSBHostDevice.iig */
+/* iig(DriverKit-400.0.2) generated from IOUSBHostDevice.iig */
 
-/* IOUSBHostDevice.iig:1-38 */
+/* IOUSBHostDevice.iig:1-43 */
 /*
  * Copyright (c) 2018-2019 Apple Inc. All rights reserved.
  *
@@ -32,14 +32,19 @@
 #ifndef _IOKIT_IOUSBHOSTDEVICE_H
 #define _IOKIT_IOUSBHOSTDEVICE_H
 
+#include <TargetConditionals.h>
+#if TARGET_OS_DRIVERKIT
 #include <USBDriverKit/AppleUSBDefinitions.h>
+#else
+#include <IOKit/usb/AppleUSBDefinitions.h>
+#endif
 #include <DriverKit/OSAction.h>  /* .iig include */
 #include <DriverKit/IOService.h>  /* .iig include */
 #include <DriverKit/IOBufferMemoryDescriptor.h>  /* .iig include */
 
 class IOUSBHostInterface;
 
-/* source class IOUSBHostDevice IOUSBHostDevice.iig:39-376 */
+/* source class IOUSBHostDevice IOUSBHostDevice.iig:44-381 */
 
 #if __DOCUMENTATION__
 #define KERNEL IIG_KERNEL
@@ -381,7 +386,7 @@ public:
 #undef KERNEL
 #else /* __DOCUMENTATION__ */
 
-/* generated class IOUSBHostDevice IOUSBHostDevice.iig:39-376 */
+/* generated class IOUSBHostDevice IOUSBHostDevice.iig:44-381 */
 
 #define IOUSBHostDevice__GetDescriptor_ID            0xc769617535436f0eULL
 #define IOUSBHostDevice_Open_ID            0xe139dec6668972a6ULL
@@ -650,6 +655,12 @@ public:\
     static kern_return_t\
     CompleteAsyncDeviceRequest_Invoke(const IORPC rpc,\
         OSMetaClassBase * target,\
+        CompleteAsyncDeviceRequest_Handler func,\
+        const OSMetaClass * targetActionClass);\
+\
+    static kern_return_t\
+    CompleteAsyncDeviceRequest_Invoke(const IORPC rpc,\
+        OSMetaClassBase * target,\
         CompleteAsyncDeviceRequest_Handler func);\
 \
     typedef kern_return_t (*AsyncDeviceRequest_Handler)(OSMetaClassBase * target, IOUSBHostDevice_AsyncDeviceRequest_Args);\
@@ -844,7 +855,7 @@ public:
 
 #if !KERNEL
 
-class IOUSBHostDeviceInterface : public OSInterface
+class  IOUSBHostDeviceInterface : public OSInterface
 {
 public:
     virtual kern_return_t
@@ -878,6 +889,37 @@ public:
     virtual const IOUSBStringDescriptor *
     CopyStringDescriptor(uint8_t index) = 0;
 
+    kern_return_t
+    CopyDescriptor_Call(uint8_t type,
+        uint16_t * length,
+        uint8_t index,
+        uint16_t languageID,
+        uint8_t requestType,
+        uint8_t requestRecipient,
+        uint8_t * descriptor)  { return CopyDescriptor(type, length, index, languageID, requestType, requestRecipient, descriptor); };\
+
+    const IOUSBDeviceDescriptor *
+    CopyDeviceDescriptor_Call()  { return CopyDeviceDescriptor(); };\
+
+    const IOUSBConfigurationDescriptor *
+    CopyConfigurationDescriptor_Call(uint8_t index)  { return CopyConfigurationDescriptor(index); };\
+
+    const IOUSBConfigurationDescriptor *
+    CopyConfigurationDescriptorWithValue_Call(uint8_t bConfigurationValue)  { return CopyConfigurationDescriptorWithValue(bConfigurationValue); };\
+
+    const IOUSBConfigurationDescriptor *
+    CopyConfigurationDescriptor_Call(IOService * forClient)  { return CopyConfigurationDescriptor(forClient); };\
+
+    const IOUSBBOSDescriptor *
+    CopyCapabilityDescriptors_Call()  { return CopyCapabilityDescriptors(); };\
+
+    const IOUSBStringDescriptor *
+    CopyStringDescriptor_Call(uint8_t index,
+        uint16_t languageID)  { return CopyStringDescriptor(index, languageID); };\
+
+    const IOUSBStringDescriptor *
+    CopyStringDescriptor_Call(uint8_t index)  { return CopyStringDescriptor(index); };\
+
 };
 
 struct IOUSBHostDevice_IVars;
@@ -891,12 +933,21 @@ class IOUSBHostDevice : public IOService, public IOUSBHostDeviceInterface
 
 #if !KERNEL
 public:
+#ifdef IOUSBHostDevice_DECLARE_IVARS
+IOUSBHostDevice_DECLARE_IVARS
+#else /* IOUSBHostDevice_DECLARE_IVARS */
     union
     {
         IOUSBHostDevice_IVars * ivars;
         IOUSBHostDevice_LocalIVars * lvars;
     };
+#endif /* IOUSBHostDevice_DECLARE_IVARS */
 #endif /* !KERNEL */
+
+#if !KERNEL
+    static OSMetaClass *
+    sGetMetaClass() { return gIOUSBHostDeviceMetaClass; };
+#endif /* KERNEL */
 
     using super = IOService;
 
@@ -911,10 +962,10 @@ public:
 
 #endif /* !__DOCUMENTATION__ */
 
-/* IOUSBHostDevice.iig:378-379 */
+/* IOUSBHostDevice.iig:383-384 */
 
 
-/* IOUSBHostDevice.iig:392- */
+/* IOUSBHostDevice.iig:397- */
 
 
 #endif /* ! _IOKIT_IOUSBHOSTDEVICE_H */

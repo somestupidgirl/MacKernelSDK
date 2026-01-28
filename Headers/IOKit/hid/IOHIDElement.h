@@ -32,7 +32,11 @@
 //===========================================================================
 // An object that describes a single HID element.
 
+#if defined(KERNEL) && !defined(KERNEL_PRIVATE)
+class __deprecated_msg("Use DriverKit") IOHIDElement : public OSCollection
+#else
 class IOHIDElement : public OSCollection
+#endif
 {
     OSDeclareAbstractStructors( IOHIDElement )
     
@@ -91,8 +95,10 @@ public:
     OSMetaClassDeclareReservedUsed(IOHIDElement,  7);
     virtual IOFixed                         getScaledFixedValue(IOHIDValueScaleType type, IOOptionBits options)  = 0;
 
-    OSMetaClassDeclareReservedUnused(IOHIDElement,  8);
-    OSMetaClassDeclareReservedUnused(IOHIDElement,  9);
+    OSMetaClassDeclareReservedUsed(IOHIDElement,  8);
+    virtual void                            setValue(UInt32 value, IOOptionBits options) = 0;
+    OSMetaClassDeclareReservedUsed(IOHIDElement,  9);
+    virtual bool                            getReportType(IOHIDReportType * reportType) const = 0;
     OSMetaClassDeclareReservedUnused(IOHIDElement, 10);
     OSMetaClassDeclareReservedUnused(IOHIDElement, 11);
     OSMetaClassDeclareReservedUnused(IOHIDElement, 12);

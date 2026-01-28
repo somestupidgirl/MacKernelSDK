@@ -3,9 +3,9 @@
  
      Contains:   Basic Algebraic Operations for AltiVec
  
-     Version:    vecLib-735.140
+     Version:    vecLib-1068.0
  
-     Copyright:  Copyright (c) 1999-2020 by Apple Inc. All rights reserved.
+     Copyright:  Copyright (c) 1999-2024 by Apple Inc. All rights reserved.
  
      Bugs:       For bug reports, consult the following page on
                  the World Wide Web:
@@ -20,7 +20,21 @@
 
 #include "vecLibTypes.h"
 
-#include <os/availability.h>
+#include <TargetConditionals.h>
+
+#if !0 && !0
+
+#if __has_include(<os/availability.h>)
+#  include <os/availability.h>
+#else // __has_include(<os/availability.h>)
+	#if !defined API_AVAILABLE
+	#define API_AVAILABLE(...)
+	#endif
+
+	#if !defined API_UNAVAILABLE
+	#define API_UNAVAILABLE(...)
+	#endif
+#endif // __has_include(<os/availability.h>)
 
 #if PRAGMA_ONCE
 #pragma once
@@ -31,25 +45,34 @@ extern "C" {
 #endif
 
 
+// There are certain routines (namely vS64Add and vU64Add) with 1
+// instruction implementations. There is no point in having a function
+// call occur and then return after executing 1 instruction. Thus we
+// introduce this define to allow for certain inline
+// attributes to be defined.
+#if defined __SSE2__
+	#include <immintrin.h>
+#elif defined (__arm64__)
+	#include <arm_neon.h>
+#endif // defined __SSE2__
+#define __VBASICOPS_INLINE_ATTR__ __attribute__((__always_inline__, __nodebug__))
+
 #if !defined __has_feature
-    #define __has_feature(f)    0
+	#define __has_feature(f)    0
 #endif
 #if __has_feature(assume_nonnull)
-    _Pragma("clang assume_nonnull begin")
+	_Pragma("clang assume_nonnull begin")
 #else
-    #define __nullable
-    #define __nonnull
+	#define __nullable
+	#define __nonnull
 #endif
 
 
-#if defined(__ppc__) || defined(__ppc64__) || defined(__i386__) || defined(__x86_64__)
-#if defined _AltiVecPIMLanguageExtensionsAreEnabled || defined __SSE2__
-
 /*                                                                                  
-  This section is a collection of algebraic functions that uses the AltiVec       
+  This section is a collection of algebraic functions that uses the SIMD
   instruction set, and is designed to facilitate vector processing in             
   mathematical programming. Following table indicates which functions are covered
-  by AltiVec instruction set and which ones are performed by vBasicOps library:
+  by SIMD instruction set and which ones are performed by vBasicOps library:
 
 Legend:
     H/W   = Hardware
@@ -330,9 +353,6 @@ extern vUInt32
 vA128Shift(
   vUInt32   vA,
   vUInt8    vShiftFactor) API_AVAILABLE(macos(10.0)) API_UNAVAILABLE(ios, watchos, tvos);
-#endif  // defined _AltiVecPIMLanguageExtensionsAreEnabled || defined __SSE2__
-
-#endif  /* defined(__ppc__) || defined(__ppc64__) || defined(__i386__) || defined(__x86_64__) */
 
 
 #if __has_feature(assume_nonnull)
@@ -343,5 +363,7 @@ vA128Shift(
 #ifdef __cplusplus
 }
 #endif
+
+#endif	
 
 #endif /* __VBASICOPS__ */

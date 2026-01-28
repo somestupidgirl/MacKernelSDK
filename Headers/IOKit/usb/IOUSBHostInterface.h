@@ -152,14 +152,30 @@ while(deviceCandidate != NULL)
 #ifndef IOUSBHostFamily_IOUSBHostInterface_h
 #define IOUSBHostFamily_IOUSBHostInterface_h
 
+#include <TargetConditionals.h>
 #include <IOKit/IOService.h>
 #include <libkern/c++/OSData.h>
 
 #include <IOKit/usb/IOUSBHostFamily.h>
 #include <IOKit/usb/IOUSBHostDevice.h>
 
-#if TARGET_OS_OSX
+#define TARGET_OS_HAS_USBDRIVERKIT_IOUSBHOSTINTERFACE __has_include(<USBDriverKit/IOUSBHostInterface.h>)
+
+#if TARGET_OS_HAS_USBDRIVERKIT_IOUSBHOSTINTERFACE
 #include <USBDriverKit/IOUSBHostInterface.h>
+#endif
+
+#if TARGET_CPU_ARM64 || TARGET_CPU_ARM
+/*!
+* @class       IOUSBInterface
+* @brief       A compatibility base class to faciliate service discovery for legacy projects.
+* @discussion  New software should not reference this class.
+*/
+class __IOUSBHOSTFAMILY_DEPRECATED IOUSBInterface : public IOService
+{
+    typedef IOService super;
+    OSDeclareAbstractStructors(IOUSBInterface)
+};
 #endif
 
 /*!
@@ -167,9 +183,13 @@ while(deviceCandidate != NULL)
  * @brief       The IOService object representing a USB interface
  * @discussion  This class provides functionality to send control requests to the default control endpoint, as well as create IOUSBHostPipe objects to transfer data.  Function drivers should not subclass IOUSBHostInterface.
  */
+#if TARGET_CPU_ARM64 || TARGET_CPU_ARM
+class __IOUSBHOSTFAMILY_DEPRECATED IOUSBHostInterface : public IOUSBInterface
+#else
 class __IOUSBHOSTFAMILY_DEPRECATED IOUSBHostInterface : public IOService
+#endif
 {
-#if TARGET_OS_OSX
+#if TARGET_OS_HAS_USBDRIVERKIT_IOUSBHOSTINTERFACE
     OSDeclareDefaultStructorsWithDispatch(IOUSBHostInterface)
 #else
     OSDeclareDefaultStructors(IOUSBHostInterface)
@@ -203,16 +223,16 @@ protected:
 #pragma mark IOService overrides
 public:
     // The following methods, with the notable exception of <code>open</code> and <code>close</code> should be considered private and should not be called by function drivers.  For a discussion of proper usage for <code>open</code> and <code>close</code>, see the discussion of "Session Management" above.
-    virtual bool        attach(IOService* provider) APPLE_KEXT_OVERRIDE;
-    virtual bool        start(IOService* provider) APPLE_KEXT_OVERRIDE;
-    virtual bool        terminate(IOOptionBits options = 0) APPLE_KEXT_OVERRIDE;
-    virtual void        stop(IOService* provider) APPLE_KEXT_OVERRIDE;
-    virtual void        free() APPLE_KEXT_OVERRIDE;
+    virtual bool        attach(IOService* provider);
+    virtual bool        start(IOService* provider);
+    virtual bool        terminate(IOOptionBits options = 0);
+    virtual void        stop(IOService* provider);
+    virtual void        free();
 
-    virtual bool compareProperty(OSDictionary* matching, const char* key) APPLE_KEXT_OVERRIDE;
-    virtual bool compareProperty(OSDictionary* matching, const OSString* key) APPLE_KEXT_OVERRIDE;
-    virtual bool matchPropertyTable(OSDictionary* table, SInt32* score) APPLE_KEXT_OVERRIDE;
-    virtual bool matchPropertyTable(OSDictionary* table) APPLE_KEXT_OVERRIDE;
+    virtual bool compareProperty(OSDictionary* matching, const char* key);
+    virtual bool compareProperty(OSDictionary* matching, const OSString* key);
+    virtual bool matchPropertyTable(OSDictionary* table, SInt32* score);
+    virtual bool matchPropertyTable(OSDictionary* table);
 
 
     enum
@@ -230,7 +250,7 @@ public:
      * @param       arg See IOService.h, or the value of the alt setting to use if <code>kUSBHostOpenOptionSelectAlternateSetting</code> is included in the options mask
      * @return      bool true if the session could be opened, otherwise false.
      */
-    virtual bool        open(IOService* forClient, IOOptionBits options = 0, void* arg = 0) APPLE_KEXT_OVERRIDE;
+    virtual bool        open(IOService* forClient, IOOptionBits options = 0, void* arg = 0);
     
     /*!
      * @brief       Close a session to the IOUSBHostInterface
@@ -238,13 +258,13 @@ public:
      * @param       forClient The IOService that is closing its session.
      * @param       options See IOService.h
      */
-    virtual void        close(IOService* forClient, IOOptionBits options = 0) APPLE_KEXT_OVERRIDE;
+    virtual void        close(IOService* forClient, IOOptionBits options = 0);
 
-    virtual IOReturn    newUserClient(task_t owningTask, void* securityID, UInt32 type, IOUserClient** handler) APPLE_KEXT_OVERRIDE;
+    virtual IOReturn    newUserClient(task_t owningTask, void* securityID, UInt32 type, IOUserClient** handler);
 
-    virtual IOReturn    message(UInt32 type, IOService* provider,  void* argument = 0) APPLE_KEXT_OVERRIDE;
+    virtual IOReturn    message(UInt32 type, IOService* provider,  void* argument = 0);
 
-    virtual const char* stringFromReturn(IOReturn code) APPLE_KEXT_OVERRIDE;
+    virtual const char* stringFromReturn(IOReturn code);
 
 protected:
     virtual IOReturn openGated(IOService* forClient, IOOptionBits options, void* arg);

@@ -61,7 +61,7 @@
  *
  *	This file contains the structure definitions for the user-visible
  *	thread state.  This thread state is examined with the thread_get_state
- *	kernel call and may be changed with the thread_set_state kernel call./Volumes/Data/library/HoRNDIS/MacKernelSDK/Headers/mach/machine/thread_state.h
+ *	kernel call and may be changed with the thread_set_state kernel call.
  *
  */
 
@@ -93,5 +93,8 @@ typedef natural_t       thread_state_data_t[THREAD_STATE_MAX];
 
 typedef int                     thread_state_flavor_t;
 typedef thread_state_flavor_t   *thread_state_flavor_array_t;
+
+#define THREAD_CONVERT_THREAD_STATE_TO_SELF   1
+#define THREAD_CONVERT_THREAD_STATE_FROM_SELF 2
 
 #endif  /* _MACH_THREAD_STATUS_H_ */

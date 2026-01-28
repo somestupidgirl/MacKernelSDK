@@ -39,7 +39,11 @@ class OSAction;
     @abstract In kernel interface to a HID device.
 */
 
+#if defined(KERNEL) && !defined(KERNEL_PRIVATE)
+class __deprecated_msg("Use DriverKit") IOHIDInterface : public IOService
+#else
 class IOHIDInterface : public IOService
+#endif
 {
     OSDeclareDefaultStructorsWithDispatch( IOHIDInterface )
     
@@ -48,7 +52,7 @@ public:
     /*! @typedef IOHIDInterface::InterruptReportAction
         @abstract Callback to handle an asynchronous report received from 
         the HID device.
-        @discussion This callback is set when calling IOHIDInterface::open.  
+        @discussion This callback is  set when calling IOHIDInterface::open.  
         @param target Pointer to your data object.
         @param timestamp Time when the report was delivered.
         @param report A memory descriptor that describes the report. 
@@ -103,9 +107,10 @@ private:
         IOWorkLoop                  *workLoop;
         IOCommandGate               *commandGate;
         OSArray                     *deviceElements;
-        OSSet                     	*reportPool;
+        OSArray                     *reportPool;
         bool                        opened;
-        bool                        sleeping;
+		bool                        terminated;
+		IOMemoryMap                 *debugStats;
     };
 
     /*! @var reserved
@@ -119,6 +124,8 @@ private:
                            UInt32 reportID,
                            void *ctx);
     IOReturn addReportToPoolGated(IOMemoryDescriptor *report);
+
+	bool serializeDebugState(void *ref, OSSerialize *serializer);
     
 protected:
 	
@@ -150,7 +157,7 @@ public:
         super::init().
         @param dictionary A dictionary associated with this IOHIDInterface
         instance.
-        @result True on sucess, or false otherwise. 
+        @result True on success, or false otherwise. 
     */
 
     virtual bool            init( OSDictionary * dictionary = 0 ) APPLE_KEXT_OVERRIDE;

@@ -81,9 +81,12 @@
 #define HostToUSB64 OSSwapHostToLittleInt64
 #endif
 
-#define kIOUSB30Bitrate5Gbps  ( 5 * 1000 * 1000 * 1000ULL)
-#define kIOUSB30Bitrate10Gbps (10 * 1000 * 1000 * 1000ULL)
-#define kIOUSB32Bitrate20Gbps (20 * 1000 * 1000 * 1000ULL)
+#define kIOUSB20BitrateLow    (1500 * 1000ULL)
+#define kIOUSB20BitrateFull   (  12 * 1000 * 1000ULL)
+#define kIOUSB20BitrateHigh   ( 480 * 1000 * 1000ULL)
+#define kIOUSB30Bitrate5Gbps  (   5 * 1000 * 1000 * 1000ULL)
+#define kIOUSB30Bitrate10Gbps (  10 * 1000 * 1000 * 1000ULL)
+#define kIOUSB32Bitrate20Gbps (  20 * 1000 * 1000 * 1000ULL)
 
 /*!
  * @enum       kIOUSBAppleVendorID
@@ -470,7 +473,7 @@ typedef struct IOUSBBOSDescriptor IOUSBBOSDescriptor;
 
 /*!
  * @typedef    IOUSBDeviceCapabilityDescriptorHeader
- * @discussion USB BOS descriptor.  See the USB Specification at
+ * @discussion Device Capability descriptor.  See the USB Specification at
  *             <a href="http://www.usb.org" target="_blank">http://www.usb.org</a>.
  *             USB 3.0 9.6.2: Binary Device Object Store (BOS)
  */
@@ -479,7 +482,6 @@ struct IOUSBDeviceCapabilityDescriptorHeader
     uint8_t bLength;
     uint8_t bDescriptorType;
     uint8_t bDevCapabilityType;
-    uint8_t bNumDeviceCaps;
 } __attribute__((packed));
 
 typedef struct IOUSBDeviceCapabilityDescriptorHeader IOUSBDeviceCapabilityDescriptorHeader;
@@ -567,7 +569,7 @@ struct IOUSBDeviceCapabilitySuperSpeedPlusUSB
     uint32_t bmAttributes;
     uint16_t wFunctionalitySupport;
     uint16_t wReserved;
-    uint32_t bmSublinkSpeedAttr[1];
+    uint32_t bmSublinkSpeedAttr[];
 } __attribute__((packed));
 
 typedef struct IOUSBDeviceCapabilitySuperSpeedPlusUSB IOUSBDeviceCapabilitySuperSpeedPlusUSB;
@@ -1115,6 +1117,20 @@ enum tIOUSB30BusCurrent
     kIOUSB30BusCurrentMaxPowerUnits = 8
 };
 
+#pragma mark USB 2.0 constants
+// USB 2.0 4.1.1
+enum tIOUSBTopology
+{
+    kIOUSBTopologyHost       = 1,
+    kIOUSBTopologyRootPort   = 2,
+    kIOUSBTopology1Hub       = 3,
+    kIOUSBTopology2Hub       = 4,
+    kIOUSBTopology3Hub       = 5,
+    kIOUSBTopology4Hub       = 6,
+    kIOUSBTopology5Hub       = 7,
+    kIOUSBTopologyTierLimit  = kIOUSBTopology5Hub
+};
+
 #pragma mark USB 3.0 constants
 // USB 3.0 Table 6-21
 enum tIOUSB30ResetTimeout
@@ -1148,13 +1164,19 @@ enum tIOUSB30LinkStateTimeout
     kIOUSB30LinkStateRecoveryIdleTimeout          = 2,
     kIOUSB30LinkStateLoopbackExitTimeout          = 2,
     kIOUSB30LinkStateHotResetActiveTimeout        = 12,
-    kIOUSB30LinkStateHotResetExistTimeout         = 2,
+    kIOUSB30LinkStateHotResetExitTimeout          = 2,
 
     // USB 3.0 7.5.4
     kIOUSB30LinkStatePollingDeadline = (kIOUSB30LinkStatePollingLFPSTimeout + 1 + kIOUSB30LinkStatePollingActiveTimeout + kIOUSB30LinkStatePollingConfigurationTimeout + kIOUSB30LinkStatePollingIdleTimeout),
 
     // USB 3.0 7.5.9 and 7.5.10
-    kIOUSB30LinkStateSSResumeDeadline = (kIOUSB30LinkStateU3NoLFPSResponseTimeout + kIOUSB30LinkStateRecoveryActiveTimeout + kIOUSB30LinkStateRecoveryConfigurationTimeout + kIOUSB30LinkStateRecoveryIdleTimeout),
+    kIOUSB30LinkStateSSResumeDeadline = (kIOUSB30LinkStateU3WakeupRetryDelay /* accomodation for retimer */ + kIOUSB30LinkStateU3NoLFPSResponseTimeout + kIOUSB30LinkStateRecoveryActiveTimeout + kIOUSB30LinkStateRecoveryConfigurationTimeout + kIOUSB30LinkStateRecoveryIdleTimeout),
+    
+    // USB 3.0 7.5.10
+    kIOUSB30LinkStateRecoveryDeadline = (kIOUSB30LinkStateRecoveryActiveTimeout + kIOUSB30LinkStateRecoveryConfigurationTimeout + kIOUSB30LinkStateRecoveryIdleTimeout + 1 /* margin */),
+    
+    // USB 3.0 7.5.12
+    kIOUSB30LinkStateHotResetDeadline = kIOUSB30LinkStateHotResetActiveTimeout + kIOUSB30LinkStateHotResetExitTimeout + 1 /* margin */,
 };
 
 // USB 3.1 Table 8-18
@@ -1181,6 +1203,12 @@ enum tIOUSB30HubPortStatusCode
     kIOUSB30HubPortStatusCodePD       = 1,
     kIOUSB30HubPortStatusCodeExt      = 2,
     kIOUSB30HubPortStatusCodeCount    = 3
+};
+
+// USB 3.2 E.1.2
+enum
+{
+    kIOUSB30RetimerDepthLimit = 4
 };
 
 /*!

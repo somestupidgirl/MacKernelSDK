@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2000-2017 Apple Inc. All rights reserved.
+ * Copyright (c) 2000-2024 Apple Inc. All rights reserved.
  *
  * @APPLE_OSREFERENCE_LICENSE_HEADER_START@
  *
@@ -64,6 +64,7 @@
 #ifndef _VNODE_H_
 #define _VNODE_H_
 
+#include <stdint.h>
 #include <sys/appleapiopts.h>
 #include <sys/cdefs.h>
 #include <sys/kernel_types.h>
@@ -108,8 +109,8 @@ enum vtagtype   {
 	VT_HFS, VT_ZFS, VT_DEVFS, VT_WEBDAV, VT_UDF,
 	/* 21 - 25 */
 	VT_AFP, VT_CDDA, VT_CIFS, VT_OTHER, VT_APFS,
-	/* 26 */
-	VT_LOCKERFS,
+	/* 26 - 27*/
+	VT_LOCKERFS, VT_BINDFS,
 };
 
 #define HAVE_VT_LOCKERFS 1
@@ -120,6 +121,7 @@ enum vtagtype   {
 #define VNODE_READ      0x01
 #define VNODE_WRITE     0x02
 #define VNODE_BLOCKMAP_NO_TRACK 0x04 // APFS Fusion: Do not track this request
+#define VNODE_CLUSTER_VERIFY 0x08 // Verification will be performed in the cluster layer
 
 
 /* flags for VNOP_ALLOCATE */
@@ -127,8 +129,7 @@ enum vtagtype   {
 #define ALLOCATECONTIG  0x00000002      /* allocate contigious space */
 #define ALLOCATEALL             0x00000004      /* allocate all requested space */
 /* or no space at all */
-#define FREEREMAINDER   0x00000008      /* deallocate allocated but */
-/* unfilled blocks */
+#define ALLOCATEPERSIST         0x00000008      /* do not deallocate allocated but unfilled blocks at close(2) */
 #define ALLOCATEFROMPEOF        0x00000010      /* allocate from the physical eof */
 #define ALLOCATEFROMVOL         0x00000020      /* allocate from the volume offset */
 
@@ -168,6 +169,8 @@ enum vtagtype   {
 #define IO_SWAP_DISPATCH                0x200000        /* I/O was originated from the swap layer */
 #define IO_SKIP_ENCRYPTION              0x400000        /* Skips en(de)cryption on the IO. Must be initiated from kernel */
 #define IO_EVTONLY                      0x800000        /* the i/o is being done on an fd that's marked O_EVTONLY */
+#define IO_NOCACHE_SYSSPACE             0x1000000       /* same as IO_NOCACHE but also for UIO_SYSSPACE */
+#define IO_NOCACHE_SWRITE               0x2000000       /* same as IO_NOCACHE but also lossens retrictions for nocache writes */
 
 /*
  * Component Name: this structure describes the pathname
@@ -315,6 +318,9 @@ struct vnode_fsparam {
 #define VNODE_ATTR_va_private_size      (1LL<<43)       /* 80000000000 */
 #define VNODE_ATTR_va_clone_id          (1LL<<44)       /* 100000000000 */
 #define VNODE_ATTR_va_extflags          (1LL<<45)       /* 200000000000 */
+#define VNODE_ATTR_va_recursive_gencount (1LL<<46)      /* 400000000000 */
+#define VNODE_ATTR_va_attribution_tag    (1LL<<47)      /* 800000000000 */
+#define VNODE_ATTR_va_clone_refcnt       (1LL<<48)      /* 1000000000000 */
 
 #define VNODE_ATTR_BIT(n)       (VNODE_ATTR_ ## n)
 
@@ -366,7 +372,11 @@ struct vnode_fsparam {
 	                        VNODE_ATTR_BIT(va_write_gencount) |     \
 	                        VNODE_ATTR_BIT(va_private_size) |       \
 	                        VNODE_ATTR_BIT(va_clone_id) |           \
-	                        VNODE_ATTR_BIT(va_extflags))
+	                        VNODE_ATTR_BIT(va_extflags) |           \
+	                        VNODE_ATTR_BIT(va_recursive_gencount) | \
+	                        VNODE_ATTR_BIT(va_attribution_tag) |    \
+	                        VNODE_ATTR_BIT(va_clone_refcnt))
+
 
 /*
  * Read-only attributes.
@@ -398,7 +408,10 @@ struct vnode_fsparam {
 	                        VNODE_ATTR_BIT(va_write_gencount) |     \
 	                        VNODE_ATTR_BIT(va_private_size) |       \
 	                        VNODE_ATTR_BIT(va_clone_id) |           \
-	                        VNODE_ATTR_BIT(va_extflags))
+	                        VNODE_ATTR_BIT(va_extflags) |           \
+	                        VNODE_ATTR_BIT(va_recursive_gencount) | \
+	                        VNODE_ATTR_BIT(va_attribution_tag) |    \
+	                        VNODE_ATTR_BIT(va_clone_refcnt))
 
 /*
  * Attributes that can be applied to a new file object.
@@ -501,6 +514,9 @@ struct vnode_attr {
 	uint64_t va_private_size; /* If the file were deleted, how many bytes would be freed immediately */
 	uint64_t va_clone_id;     /* If a file is cloned this is a unique id shared by all "perfect" clones */
 	uint64_t va_extflags;     /* extended file/directory flags */
+	uint64_t va_recursive_gencount; /* for dir-stats enabled directories */
+	uint64_t va_attribution_tag;    /* a 64 bit hash of the bundle name associated with this file */
+	uint32_t va_clone_refcnt;       /* the number of "perfect" clones sharing the same clone_id */
 
 	/* add new fields here only */
 };
@@ -516,6 +532,7 @@ struct vnode_attr {
 #define VA_64BITOBJIDS          0x100000        /* fileid/linkid/parentid are 64 bit */
 #define VA_REALFSID             0x200000        /* Return real fsid */
 #define VA_USEFSID              0x400000        /* Use fsid from filesystem  */
+#define VA_FILESEC_ACL          0x800000        /* ACL is interior to filesec */
 
 /*
  *  Modes.  Some values same as Ixxx entries from inode.h for now.
@@ -576,6 +593,7 @@ struct vnodeop_desc;
 
 extern  int desiredvnodes;              /* number of vnodes desired */
 
+extern struct smr apfs_smr; /* SMR domain for apfs kext, equivalent to _vfs_smr */
 
 /*
  * This structure is used to configure the new vnodeops vector.
@@ -877,6 +895,15 @@ void    vnode_clearmountedon(vnode_t vp);
 int     vnode_isrecycled(vnode_t vp);
 
 /*!
+ *  @function vnode_willberecycled
+ *  @abstract Check if a vnode is marked for recycling when the last reference to it is released.
+ *  @discussion This is only a snapshot: a vnode may start to be recycled, or go from dead to in use, at any time.
+ *  @param vp The vnode to test.
+ *  @return Nonzero if vnode is marked for recycling, 0 otherwise.
+ */
+int     vnode_willberecycled(vnode_t vp);
+
+/*!
  *  @function vnode_isnocache
  *  @abstract Check if a vnode is set to not have its data cached in memory  (i.e. we write-through to disk and always read from disk).
  *  @param vp The vnode to test.
@@ -1122,6 +1149,7 @@ kauth_cred_t    vfs_context_ucred(vfs_context_t ctx);
  */
 int     vfs_context_pid(vfs_context_t ctx);
 
+
 /*!
  *  @function vfs_context_issignal
  *  @abstract Get a bitfield of pending signals for the BSD process associated with a vfs_context_t.
@@ -1156,6 +1184,7 @@ int     vfs_context_is64bit(vfs_context_t ctx);
  */
 vfs_context_t vfs_context_create(vfs_context_t ctx);
 
+
 /*!
  *  @function vfs_context_rele
  *  @abstract Release references on components of a context and deallocate it.
@@ -1171,7 +1200,31 @@ int vfs_context_rele(vfs_context_t ctx);
  *  @discussion Kexts should not use this function--it is preferred to use vfs_context_create(NULL) and vfs_context_rele(), which ensure proper reference counting of underlying structures.
  *  @return Context for current thread, or kernel context if thread context is unavailable.
  */
-vfs_context_t vfs_context_current(void);
+vfs_context_t vfs_context_current(void) __pure2;
+
+/* Supported filesystem tags for vfs_[set|get]_thread_fs_private */
+#define FS_PRIVATE_TAG_APFS (1)
+
+/*!
+ *  @function vfs_set_thread_fs_private
+ *  @abstract Set the per-thread filesystem private data field.
+ *  @discussion Allows a filesystem to store an implementation specific value in the thread struct.
+ *  Note that this field is common to all filesystems thus re-entrancy should be taken into consideration.
+ *  @param tag Filesystem identification tag.
+ *  @param fs_private The value to be set.
+ *  @return 0 for success, ENOTSUP if the filesystem tag is not supported.
+ */
+int vfs_set_thread_fs_private(uint8_t tag, uint64_t fs_private);
+
+/*!
+ *  @function vfs_get_thread_fs_private
+ *  @abstract Return the per-thread filesystem private data field.
+ *  @discussion Returns the per-thread value that was set by vfs_set_thread_fs_private().
+ *  @param tag Filesystem identification tag.
+ *  @param fs_private The stored per-thread value.
+ *  @return 0 for success, ENOTSUP if the filesystem tag is not supported.
+ */
+int vfs_get_thread_fs_private(uint8_t tag, uint64_t *fs_private);
 
 /*!
  *  @function vflush
@@ -1242,6 +1295,7 @@ int     vnode_getwithvid(vnode_t, uint32_t);
  */
 int     vnode_getwithref(vnode_t vp);
 
+
 /*!
  *  @function vnode_put
  *  @abstract Decrement the iocount on a vnode.
@@ -1288,6 +1342,31 @@ void    vnode_rele(vnode_t vp);
  *  @param refcnt The threshold for saying that a vnode is in use.
  */
 int     vnode_isinuse(vnode_t vp, int refcnt);
+
+/*!
+ *  @function vnode_hold
+ *  @abstract Increase the holdcount on a vnode.
+ *  @discussion the resulting hold must be dropped with vnode_drop().
+ *  This function always succeeds and does not block but it can only be used in a context which already has a iocount or a usecount
+ *  or under a synchronization primitive which can block the reclaim (for example a filesystem hash table lock which is also taken in the
+ *  VNOP_RECLAIM implementation for that filesystem.)
+ *  A holdcount only prevents the vnode from being freed and provides no other guarantees. It allows safe access to vnode pointer
+ *  when the vnode access is no longer protected by an iocount, usecount or other sysnchronization primitive.
+ *  @param vp The vnode whose holdcount has to be incremented.
+ *
+ */
+void     vnode_hold(vnode_t vp);
+
+/*!
+ *  @function vnode_drop
+ *  @abstract decrease the holdcount on vnode.
+ *  @discussion If the holdcount goes to zero and the vnode has been reclaimed, the vnode may also be freed.
+ *  Any access to the vnode after calling vnode_drop is unsafe unless it is a under a iocount or a usecount which has
+ *  been acquired prior to calling vnode_drop.
+ *  @param vp The vnode whose holdcount has to be decremented.
+ *  @return vnode passed and NULLVP if the vnode was freed.
+ */
+vnode_t  vnode_drop(vnode_t vp);
 
 /*!
  *  @function vnode_recycle
@@ -1426,6 +1505,7 @@ int     vfs_get_notify_attributes(struct vnode_attr *vap);
 #define VNODE_LOOKUP_NOFOLLOW           0x01
 #define VNODE_LOOKUP_NOCROSSMOUNT       0x02
 #define VNODE_LOOKUP_CROSSMOUNTNOWAIT   0x04
+#define VNODE_LOOKUP_NOFOLLOW_ANY       0x08
 /*!
  *  @function vnode_lookup
  *  @abstract Convert a path into a vnode.
@@ -1433,6 +1513,7 @@ int     vfs_get_notify_attributes(struct vnode_attr *vap);
  *  it returns with an iocount held on the resulting vnode which must be dropped with vnode_put().
  *  @param path Path to look up.
  *  @param flags VNODE_LOOKUP_NOFOLLOW: do not follow symbolic links.  VNODE_LOOKUP_NOCROSSMOUNT: do not cross mount points.
+ *  VNODE_LOOKUP_NOFOLLOW_ANY: no symlinks allowed in path
  *  @return Results 0 for success or an error code.
  */
 errno_t vnode_lookup(const char *path, int flags, vnode_t *vpp, vfs_context_t ctx);
@@ -1526,7 +1607,7 @@ int     vn_revoke(vnode_t vp, int flags, vfs_context_t ctx);
  *  @param vpp Destination for vnode pointer.
  *  @param cnp Various data about lookup, e.g. filename and intended operation.
  *  @return ENOENT: the filesystem has previously added a negative entry with cache_enter() to indicate that there is no
- *  file of the given name in "dp."  -1: successfully found a cached vnode (vpp is set).  0: No data in the cache, or operation is CRETE/RENAME.
+ *  file of the given name in "dp."  -1: successfully found a cached vnode (vpp is set).  0: No data in the cache, or operation is CREATE/RENAME.
  */
 int     cache_lookup(vnode_t dvp, vnode_t *vpp, struct componentname *cnp);
 
@@ -1625,6 +1706,27 @@ int vn_path_package_check(vnode_t vp, char *path, int pathlen, int *component);
  *  @return 0 for success; errors from filesystem, and EIO if did not perform all requested I/O and the "aresid" parameter is NULL.
  */
 int     vn_rdwr(enum uio_rw rw, struct vnode *vp, caddr_t base, int len, off_t offset, enum uio_seg segflg, int ioflg, kauth_cred_t cred, int *aresid, proc_t p);
+
+/*!
+ *  @function vn_rdwr_64
+ *  @abstract Read from or write to a file.
+ *  @discussion vn_rdwr_64() abstracts the details of constructing a uio and picking a vnode operation to allow
+ *  simple in-kernel file I/O.
+ *  @param rw UIO_READ for a read, UIO_WRITE for a write.
+ *  @param vp The vnode on which to perform I/O.
+ *  @param base Start of buffer into which to read or from which to write data.
+ *  @param len Length of buffer.
+ *  @param offset Offset within the file at which to start I/O.
+ *  @param segflg What kind of address "base" is.   See uio_seg definition in sys/uio.h.  UIO_SYSSPACE for kernelspace, UIO_USERSPACE for userspace.
+ *  UIO_USERSPACE32 and UIO_USERSPACE64 are in general preferred, but vn_rdwr will make sure that has the correct address sizes.
+ *  @param ioflg Defined in vnode.h, e.g. IO_NOAUTH, IO_NOCACHE.
+ *  @param cred Credential to pass down to filesystem for authentication.
+ *  @param aresid Destination for amount of requested I/O which was not completed, as with uio_resid().
+ *  @param p Process requesting I/O.
+ *  @return 0 for success; errors from filesystem, and EIO if did not perform all requested I/O and the "aresid" parameter is NULL.
+ */
+int     vn_rdwr_64(enum uio_rw rw, struct vnode *vp, uint64_t base, int64_t len, off_t offset, enum uio_seg segflg, int ioflg, kauth_cred_t cred, int64_t *aresid, struct proc *p);
+
 
 /*!
  *  @function vnode_getname
@@ -1745,7 +1847,39 @@ errno_t vfs_attr_pack(vnode_t vp, uio_t uio, struct attrlist *alp, uint64_t opti
 errno_t vfs_attr_pack_ext(mount_t mp, vnode_t vp, uio_t uio, struct attrlist *alp, uint64_t options, struct vnode_attr *vap, void *fndesc, vfs_context_t ctx);
 
 
+
 __END_DECLS
+
+
+/*
+ * Structure for vnode level IO compression stats
+ */
+
+#define IOCS_BUFFER_NUM_SIZE_BUCKETS         10
+#define IOCS_BUFFER_MAX_BUCKET               9
+#define IOCS_BUFFER_NUM_COMPRESSION_BUCKETS  7
+#define IOCS_BLOCK_NUM_SIZE_BUCKETS          16
+
+struct io_compression_stats {
+	uint64_t uncompressed_size;
+	uint64_t compressed_size;
+	uint32_t buffer_size_compression_dist[IOCS_BUFFER_NUM_SIZE_BUCKETS][IOCS_BUFFER_NUM_COMPRESSION_BUCKETS];
+	uint32_t block_compressed_size_dist[IOCS_BLOCK_NUM_SIZE_BUCKETS];
+};
+typedef struct io_compression_stats *io_compression_stats_t;
+
+#define IOCS_SBE_PATH_LEN             128
+#define IOCS_PATH_START_BYTES_TO_COPY 108
+#define IOCS_PATH_END_BYTES_TO_COPY   20 /* Includes null termination */
+
+#define IOCS_SYSCTL_LIVE                  0x00000001
+#define IOCS_SYSCTL_STORE_BUFFER_RD_ONLY  0x00000002
+#define IOCS_SYSCTL_STORE_BUFFER_MARK     0x00000004
+
+struct iocs_store_buffer_entry {
+	char     path_name[IOCS_SBE_PATH_LEN];
+	struct io_compression_stats iocs;
+};
 
 
 #endif /* !_VNODE_H_ */

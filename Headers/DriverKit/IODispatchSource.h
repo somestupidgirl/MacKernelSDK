@@ -1,4 +1,4 @@
-/* iig(DriverKit-73.140.1) generated from IODispatchSource.iig */
+/* iig(DriverKit-400.0.2) generated from IODispatchSource.iig */
 
 /* IODispatchSource.iig:1-36 */
 /*
@@ -188,7 +188,7 @@ public:\
 
 
 
-class IODispatchSourceInterface : public OSInterface
+class  IODispatchSourceInterface : public OSInterface
 {
 public:
 };
@@ -202,11 +202,15 @@ class IODispatchSource : public OSObject, public IODispatchSourceInterface
 
 
 public:
+#ifdef IODispatchSource_DECLARE_IVARS
+IODispatchSource_DECLARE_IVARS
+#else /* IODispatchSource_DECLARE_IVARS */
     union
     {
         IODispatchSource_IVars * ivars;
         IODispatchSource_LocalIVars * lvars;
     };
+#endif /* IODispatchSource_DECLARE_IVARS */
 
     using super = OSObject;
 

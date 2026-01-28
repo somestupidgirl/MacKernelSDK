@@ -39,6 +39,7 @@
 #include <stdarg.h>
 #include <sys/cdefs.h>
 #include <os/overflow.h>
+#include <os/alloc_util.h>
 
 #include <sys/appleapiopts.h>
 
@@ -61,6 +62,32 @@ __BEGIN_DECLS
 
 #define min(a, b) ((a) < (b) ? (a) : (b))
 #define max(a, b) ((a) > (b) ? (a) : (b))
+
+/*
+ * Safe functions to compute array sizes (saturate to a size that can't be
+ * allocated ever and will cause the allocation to return NULL always).
+ */
+
+static inline vm_size_t
+IOMallocArraySize(vm_size_t hdr_size, vm_size_t elem_size, vm_size_t elem_count)
+{
+	/* IOMalloc() will reject this size before even asking the VM  */
+	const vm_size_t limit = 1ull << (8 * sizeof(vm_size_t) - 1);
+	vm_size_t s = hdr_size;
+
+	if (os_mul_and_add_overflow(elem_size, elem_count, s, &s) || (s & limit)) {
+		return limit;
+	}
+	return s;
+}
+
+#define IOKIT_TYPE_IS_COMPATIBLE_PTR(ptr, type) \
+	(__builtin_xnu_types_compatible(os_get_pointee_type(ptr), type) ||   \
+	    __builtin_xnu_types_compatible(os_get_pointee_type(ptr), void))  \
+
+#define IOKIT_TYPE_ASSERT_COMPATIBLE_POINTER(ptr, type) \
+	_Static_assert(IOKIT_TYPE_IS_COMPATIBLE_PTR(ptr, type), \
+	    "Pointer type is not compatible with specified type")
 
 /*
  * These are opaque to the user.
@@ -89,6 +116,8 @@ void * IOMallocZero(vm_size_t size)  __attribute__((alloc_size(1)));
  *   @param size Size of the memory allocated. Must be identical to size of
  *   @the corresponding IOMalloc */
 
+
+
 void   IOFree(void * address, vm_size_t size);
 
 /*! @function IOMallocAligned
@@ -98,13 +127,17 @@ void   IOFree(void * address, vm_size_t size);
  *   @param alignment Byte count of the alignment for the memory. For example, pass 256 to get memory allocated at an address with bit 0-7 zero.
  *   @result Pointer to the allocated memory, or zero on failure. */
 
+
 void * IOMallocAligned(vm_size_t size, vm_offset_t alignment) __attribute__((alloc_size(1)));
+
+
 
 /*! @function IOFreeAligned
  *   @abstract Frees memory allocated with IOMallocAligned.
  *   @discussion This function frees memory allocated with IOMallocAligned, it may block and so should not be called from interrupt level or while a simple lock is held.
  *   @param address Pointer to the allocated memory.
  *   @param size Size of the memory allocated. */
+
 
 void   IOFreeAligned(void * address, vm_size_t size);
 
@@ -137,6 +170,15 @@ void   IOFreeContiguous(void * address, vm_size_t size) __attribute__((deprecate
 
 void * IOMallocPageable(vm_size_t size, vm_size_t alignment) __attribute__((alloc_size(1)));
 
+/*! @function IOMallocPageableZero
+ *   @abstract Allocates pageable, zeroed memory in the kernel map.
+ *   @discussion Same as IOMallocPageable but guarantees the returned memory will be zeroed.
+ *   @param size Size of the memory requested.
+ *   @param alignment Byte count of the alignment for the memory. For example, pass 256 to get memory allocated at an address with bits 0-7 zero.
+ *   @result Pointer to the allocated memory, or zero on failure. */
+
+void * IOMallocPageableZero(vm_size_t size, vm_size_t alignment) __attribute__((alloc_size(1)));
+
 /*! @function IOFreePageable
  *   @abstract Frees memory allocated with IOMallocPageable.
  *   @discussion This function frees memory allocated with IOMallocPageable, it may block and so should not be called from interrupt level or while a simple lock is held.
@@ -145,41 +187,98 @@ void * IOMallocPageable(vm_size_t size, vm_size_t alignment) __attribute__((allo
 
 void IOFreePageable(void * address, vm_size_t size);
 
+
+/*! @function IOMallocData
+ *   @abstract Allocates wired memory in the kernel map, from a separate section meant for pure data.
+ *   @discussion Same as IOMalloc except that this function should be used for allocating pure data.
+ *   @param size Size of the memory requested.
+ *   @result Pointer to the allocated memory, or zero on failure. */
+void * IOMallocData(vm_size_t size) __attribute__((alloc_size(1)));
+
+/*! @function IOMallocZeroData
+ *   @abstract Allocates wired memory in the kernel map, from a separate section meant for pure data bytes that don't contain pointers.
+ *   @discussion Same as IOMallocData except that the memory returned is zeroed.
+ *   @param size Size of the memory requested.
+ *   @result Pointer to the allocated memory, or zero on failure. */
+void * IOMallocZeroData(vm_size_t size) __attribute__((alloc_size(1)));
+
+
+/*! @function IOFreeData
+ *   @abstract Frees memory allocated with IOMallocData or IOMallocZeroData.
+ *   @discussion This function frees memory allocated with IOMallocData/IOMallocZeroData, it may block and so should not be called from interrupt level or while a simple lock is held.
+ *   @param address Virtual address of the allocated memory. Passing NULL here is acceptable.
+ *   @param size Size of the memory allocated. It is acceptable to pass 0 size for a NULL address. */
+void IOFreeData(void * address, vm_size_t size);
+
+#define IONewData(type, count) \
+	((type *)IOMallocData(IOMallocArraySize(0, sizeof(type), count)))
+
+#define IONewZeroData(type, count) \
+	((type *)IOMallocZeroData(IOMallocArraySize(0, sizeof(type), count)))
+
+#define IODeleteData(ptr, type, count) ({ \
+	vm_size_t  __count = (vm_size_t)(count);             \
+	IOKIT_TYPE_ASSERT_COMPATIBLE_POINTER(ptr, type);     \
+	IOFreeData(os_ptr_load_and_erase(ptr),               \
+	    IOMallocArraySize(0, sizeof(type), __count));    \
+})
+
+
 /*
- * Typed memory allocation macros. All may block.
+ * IONew/IONewZero/IODelete/IOSafeDeleteNULL
+ *
+ * Those functions come in 2 variants:
+ *
+ * 1. IONew(element_type, count)
+ *    IONewZero(element_type, count)
+ *    IODelete(ptr, element_type, count)
+ *    IOSafeDeleteNULL(ptr, element_type, count)
+ *
+ *    Those allocate/free arrays of `count` elements of type `element_type`.
+ *
+ * 2. IONew(hdr_type, element_type, count)
+ *    IONewZero(hdr_type, element_type, count)
+ *    IODelete(ptr, hdr_type, element_type, count)
+ *    IOSafeDeleteNULL(ptr, hdr_type, element_type, count)
+ *
+ *    Those allocate/free arrays with `count` elements of type `element_type`,
+ *    prefixed with a header of type `hdr_type`, like this:
+ *
+ * Those perform safe math with the sizes, checking for overflow.
+ * An overflow in the sizes will cause the allocation to return NULL.
  */
+#define IONew(...)             __IOKIT_DISPATCH(IONew, ##__VA_ARGS__)
+#define IONewZero(...)         __IOKIT_DISPATCH(IONewZero, ##__VA_ARGS__)
+#define IODelete(...)          __IOKIT_DISPATCH(IODelete, ##__VA_ARGS__)
+#define IOSafeDeleteNULL(...)  __IOKIT_DISPATCH(IOSafeDeleteNULL, ##__VA_ARGS__)
 
-#define IONew(type, count)                              \
-({                                                      \
-    size_t __size;                                      \
-    (os_mul_overflow(sizeof(type), (count), &__size)    \
-    ? ((type *) NULL)                                   \
-    : ((type *) IOMalloc(__size)));                     \
+#define IONew_2(e_ty, count) \
+	((e_ty *)IOMalloc(IOMallocArraySize(0, sizeof(e_ty), count)))
+
+#define IONew_3(h_ty, e_ty, count) \
+	((h_ty *)IOMalloc(IOMallocArraySize(sizeof(h_ty), sizeof(e_ty), count)))
+
+#define IONewZero_2(e_ty, count) \
+	((e_ty *)IOMallocZero(IOMallocArraySize(0, sizeof(e_ty), count)))
+
+#define IONewZero_3(h_ty, e_ty, count) \
+	((h_ty *)IOMallocZero(IOMallocArraySize(sizeof(h_ty), sizeof(e_ty), count)))
+
+#define IODelete_3(ptr, e_ty, count) \
+	IOFree(ptr, IOMallocArraySize(0, sizeof(e_ty), count));
+
+#define IODelete_4(ptr, h_ty, e_ty, count) \
+	IOFree(ptr, IOMallocArraySize(sizeof(h_ty), sizeof(e_ty), count));
+
+#define IOSafeDeleteNULL_3(ptr, e_ty, count)  ({                           \
+	vm_size_t __s = IOMallocArraySize(0, sizeof(e_ty), count);             \
+	IOFree(os_ptr_load_and_erase(ptr), __s);                               \
 })
 
-#define IONewZero(type, count)                          \
-({                                                      \
-    size_t __size;                                      \
-    (os_mul_overflow(sizeof(type), (count), &__size)    \
-    ? ((type *) NULL)                                   \
-    : ((type *) IOMallocZero(__size)));                 \
+#define IOSafeDeleteNULL_4(ptr, h_ty, e_ty, count)  ({                     \
+	vm_size_t __s = IOMallocArraySize(sizeof(h_ty), sizeof(e_ty), count);  \
+	IOFree(os_ptr_load_and_erase(ptr), __s);                               \
 })
-
-#define IODelete(ptr, type, count)                          \
-({                                                          \
-    size_t __size;                                          \
-    if (!os_mul_overflow(sizeof(type), (count), &__size)) { \
-	IOFree(ptr, __size);                                \
-    }                                                       \
-})
-
-#define IOSafeDeleteNULL(ptr, type, count)              \
-    do {                                                \
-	if (NULL != (ptr)) {                            \
-	    IODelete((ptr), type, count);               \
-	    (ptr) = NULL;                               \
-	}                                               \
-    } while (0)                                         \
 
 /////////////////////////////////////////////////////////////////////////////
 //
@@ -339,7 +438,7 @@ __attribute__((format(printf, 1, 0)));
 
 #ifndef _FN_KPRINTF
 #define _FN_KPRINTF
-void kprintf(const char *format, ...);
+void kprintf(const char *format, ...) __printflike(1, 2);
 #endif
 #ifndef _FN_KPRINTF_DECLARED
 #define _FN_KPRINTF_DECLARED
@@ -443,6 +542,23 @@ extern mach_timespec_t IOZeroTvalspec;
 #endif /* !defined(__LP64__) */
 
 #endif /* __APPLE_API_OBSOLETE */
+
+
+/*
+ * Implementation details
+ */
+#define __IOKIT_COUNT_ARGS1(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, N, ...) N
+#define __IOKIT_COUNT_ARGS(...) \
+	__IOKIT_COUNT_ARGS1(, ##__VA_ARGS__, _9, _8, _7, _6, _5, _4, _3, _2, _1, _0)
+#define __IOKIT_DISPATCH1(base, N, ...) __CONCAT(base, N)(__VA_ARGS__)
+#define __IOKIT_DISPATCH(base, ...) \
+	__IOKIT_DISPATCH1(base, __IOKIT_COUNT_ARGS(__VA_ARGS__), ##__VA_ARGS__)
+
+
+
+#define IOFREETYPE_ASSERT_COMPATIBLE_POINTER(ptr, type) do {} while (0)
+
+
 
 
 __END_DECLS

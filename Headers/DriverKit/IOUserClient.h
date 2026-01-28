@@ -1,6 +1,6 @@
-/* iig(DriverKit-73.140.1) generated from IOUserClient.iig */
+/* iig(DriverKit-400.0.2) generated from IOUserClient.iig */
 
-/* IOUserClient.iig:1-154 */
+/* IOUserClient.iig:1-156 */
 /*
  * Copyright (c) 2019-2019 Apple Inc. All rights reserved.
  *
@@ -38,9 +38,8 @@
 
 #include <DriverKit/OSAction.h>  /* .iig include */
 #include <DriverKit/IOService.h>  /* .iig include */
+#include <DriverKit/IOBufferMemoryDescriptor.h>  /* .iig include */
 
-class IOMemoryDescriptor;
-class IOBufferMemoryDescriptor;
 
 enum {
 	kIOUserClientScalarArrayCountMax  = 16,
@@ -61,6 +60,8 @@ typedef uint64_t IOUserClientAsyncArgumentsArray[kIOUserClientAsyncArgumentsCoun
 enum {
 	kIOUserClientMemoryReadOnly  = 0x00000001,
 };
+
+#define kIOUserClientQueueNameExternalMethod  "IOUserClientQueueExternalMethod"
 
 
 /*! @enum
@@ -90,8 +91,9 @@ enum {
  * @field       scalarOutput Array of scalars to return to the caller.
  * @field       scalarOutputCount Count of scalars to return to the caller in scalarOutput.
  * @field       structureOutput An OSData to be returned to the caller as structure output.
- *				A reference will be consumed by the caller. It is an error to set this field if
- *              structureOutputDescriptor was passed in
+ *              This field should be set by the driver to an OSData object it created with
+ *              the data to be returned, and the OSData instance will be released by the OS.
+ *              It is an error for the driver to set this field if structureOutputDescriptor was passed in
  * @field       structureOutputDescriptor A IOMemoryDescriptor specified by the caller for structure output.
  * @field       structureOutputMaximumSize Maximum size of structure output specified by caller
  *              or kIOUserClientVariableStructureSize.
@@ -153,7 +155,7 @@ struct IOUserClientMethodDispatch {
 	uint32_t			       checkStructureOutputSize;
 };
 
-/* source class IOUserClient IOUserClient.iig:155-268 */
+/* source class IOUserClient IOUserClient.iig:157-300 */
 
 #if __DOCUMENTATION__
 #define KERNEL IIG_KERNEL
@@ -186,21 +188,20 @@ public:
 	 * @brief       Receive arguments from IOKit.framework IOConnectMethod calls.
 	 * @discussion  IOConnectMethod calls from the owner of the connection come here.
 	 *              Any argument may be passed as NULL if not passed by the caller.
+	 *              The method runs on a queue set by IOService::SetDispatchQueuue()
+	 *              with the name kIOUserClientQueueNameExternalMethod, or the default
+	 *              queue for the IOUserClient object if one was not set.
 	 * @param       selector Selector argument to IOConnectMethod.
-	 * @param       scalarInput Array of scalars from caller.
-	 * @param       scalarInputCount Count of valid scalars in scalarInput.
-	 * @param       structureInput OSData object containing structure input from IOConnectMethod.
-	 * @param       structureInputDescriptor IOMemoryDescriptor containing structure input from IOConnectMethod.
-	 *				This parameter is only set for large structures, and if set structureInput will be NULL.
-	 * @param       scalarOutput Array of scalars to return to the caller.
-	 * @param       scalarOutputCount Count of scalars to return to the caller in scalarOutput.
-	 * @param       structureOutput An OSData to be returned to the caller as structureOutput.
-	 *				A reference will be consumed by the caller.
-	 * @param       structureOutputDescriptor An IOMemoryDescriptor to be returned to the caller as structureOutput.
-	 * 				A reference will be consumed by the caller.
-	 *				Only one of structureOutput and structureOutputDescriptor may set.
-	 * @param       completion For IOConnectAsyncMethod, an OSAction used to deliver async data to the caller.
-	 *              It should be passed to the AsyncCompletion() method and released.
+	 * @param       arguments Structure describing all arguments being passed to IOConnectMethod.
+	 * 				          See the IOUserClientMethodArguments definition.
+	 * @param       dispatch NULL when called in the driver. The IOUserClient::ExternalMethod()
+	 *				         implementation may be called with a non-NULL argument to check
+	 *				         certain fields of the arguments structure before calling a target procedure
+	 *				         specified by the dispatch structure 'function' field, and the
+	 *				         'target' and 'reference' parameters to this method.
+	 *				         See the IOUserClientMethodDispatch definition.
+	 * @param       target Target for the dispatch function
+	 * @param       reference Reference constant for the dispatch function
 	 * @return      kIOReturnSuccess on success. See IOReturn.h for error codes.
 	 */
 
@@ -210,7 +211,8 @@ public:
 	    IOUserClientMethodArguments       * arguments,
 	    const IOUserClientMethodDispatch  * dispatch,
 	    OSObject                          * target,
-	    void                              * reference) LOCALONLY;
+	    void                              * reference) LOCALONLY
+	QUEUENAME(IOUserClientQueueExternalMethod);
 
 
     /*!
@@ -246,6 +248,35 @@ public:
 	    uint64_t                            * options,
 	    IOMemoryDescriptor                 ** memory) = 0;
 
+    /*!
+     * @brief       Create a memory descriptor that describes a set of virtual ranges in
+     *              the client task of the user client.
+     * @param       memoryDescriptorCreateOptions
+	 *              kIOMemoryDirectionIn memory described will be writable
+	 *              kIOMemoryDirectionOut memory described will be readable
+	 * @param       segmentsCount Number of valid address ranges being passed
+	 *              in the segments array.
+	 * @param       segments Array of address ranges.
+	 * @param       memory Returned IOMemoryDescriptor object with +1 retain count.
+     * @return      kIOReturnSuccess on success. See IOReturn.h for error codes.
+     */
+	virtual kern_return_t
+	CreateMemoryDescriptorFromClient(
+		uint64_t memoryDescriptorCreateOptions,
+		uint32_t segmentsCount,
+		const IOAddressSegment segments[32],
+		IOMemoryDescriptor ** memory) __attribute__((availability(driverkit,introduced=20.0)));
+
+   /*!
+    * @function CopyClientEntitlements
+    * @abstract Return owning task's entitlements dictionary.
+    * @param    entitlements Dictionary of entitlements given to the owning task. To be released by caller.
+    * @return   kIOReturnSuccess on success. See IOReturn.h for error codes.
+	*/
+	virtual kern_return_t
+	CopyClientEntitlements(OSDictionary ** entitlements) LOCAL;
+
+
 private:
 	virtual kern_return_t
 	_ExternalMethod(
@@ -259,7 +290,8 @@ private:
 		uint64_t                              structureOutputMaximumSize,
 		OSData                             ** structureOutput,
 		IOMemoryDescriptor                  * structureOutputDescriptor,
-        OSAction                            * completion TYPE(IOUserClient::AsyncCompletion)) LOCAL;
+        OSAction                            * completion TYPE(IOUserClient::AsyncCompletion)) LOCAL
+	QUEUENAME(IOUserClientQueueExternalMethod);
 
     virtual void
     KernelCompletion(
@@ -274,10 +306,12 @@ private:
 #undef KERNEL
 #else /* __DOCUMENTATION__ */
 
-/* generated class IOUserClient IOUserClient.iig:155-268 */
+/* generated class IOUserClient IOUserClient.iig:157-300 */
 
 #define IOUserClient_AsyncCompletion_ID            0xdbc5b2e5d2b446f4ULL
 #define IOUserClient_CopyClientMemoryForType_ID            0x8399bdb3d0b4f474ULL
+#define IOUserClient_CreateMemoryDescriptorFromClient_ID            0xf2fa2faa5cc11191ULL
+#define IOUserClient_CopyClientEntitlements_ID            0xcaf3bd8932c8486fULL
 #define IOUserClient__ExternalMethod_ID            0xcfe0c99e739d92f9ULL
 #define IOUserClient_KernelCompletion_ID            0xf609f134c9046444ULL
 
@@ -291,6 +325,15 @@ private:
         uint64_t type, \
         uint64_t * options, \
         IOMemoryDescriptor ** memory
+
+#define IOUserClient_CreateMemoryDescriptorFromClient_Args \
+        uint64_t memoryDescriptorCreateOptions, \
+        uint32_t segmentsCount, \
+        const IOAddressSegment * segments, \
+        IOMemoryDescriptor ** memory
+
+#define IOUserClient_CopyClientEntitlements_Args \
+        OSDictionary ** entitlements
 
 #define IOUserClient__ExternalMethod_Args \
         uint64_t selector, \
@@ -325,7 +368,7 @@ public:\
     AsyncCompletion(\
         OSAction * action,\
         IOReturn status,\
-        const IOUserClientAsyncArgumentsArray asyncData,\
+        const unsigned long long * asyncData,\
         uint32_t asyncDataCount,\
         OSDispatchMethod supermethod = NULL);\
 \
@@ -337,13 +380,26 @@ public:\
         OSDispatchMethod supermethod = NULL);\
 \
     kern_return_t\
+    CreateMemoryDescriptorFromClient(\
+        uint64_t memoryDescriptorCreateOptions,\
+        uint32_t segmentsCount,\
+        const IOAddressSegment * segments,\
+        IOMemoryDescriptor ** memory,\
+        OSDispatchMethod supermethod = NULL) __attribute__((availability(driverkit,introduced=20.0)));\
+\
+    kern_return_t\
+    CopyClientEntitlements(\
+        OSDictionary ** entitlements,\
+        OSDispatchMethod supermethod = NULL);\
+\
+    kern_return_t\
     _ExternalMethod(\
         uint64_t selector,\
-        const IOUserClientScalarArray scalarInput,\
+        const unsigned long long * scalarInput,\
         uint32_t scalarInputCount,\
         OSData * structureInput,\
         IOMemoryDescriptor * structureInputDescriptor,\
-        IOUserClientScalarArray scalarOutput,\
+        unsigned long long * scalarOutput,\
         uint32_t * scalarOutputCount,\
         uint64_t structureOutputMaximumSize,\
         OSData ** structureOutput,\
@@ -359,6 +415,9 @@ protected:\
     /* _Impl methods */\
 \
     kern_return_t\
+    CopyClientEntitlements_Impl(IOUserClient_CopyClientEntitlements_Args);\
+\
+    kern_return_t\
     _ExternalMethod_Impl(IOUserClient__ExternalMethod_Args);\
 \
 \
@@ -369,6 +428,12 @@ public:\
     static kern_return_t\
     AsyncCompletion_Invoke(const IORPC rpc,\
         OSMetaClassBase * target,\
+        AsyncCompletion_Handler func,\
+        const OSMetaClass * targetActionClass);\
+\
+    static kern_return_t\
+    AsyncCompletion_Invoke(const IORPC rpc,\
+        OSMetaClassBase * target,\
         AsyncCompletion_Handler func);\
 \
     typedef kern_return_t (*CopyClientMemoryForType_Handler)(OSMetaClassBase * target, IOUserClient_CopyClientMemoryForType_Args);\
@@ -376,6 +441,18 @@ public:\
     CopyClientMemoryForType_Invoke(const IORPC rpc,\
         OSMetaClassBase * target,\
         CopyClientMemoryForType_Handler func);\
+\
+    typedef kern_return_t (*CreateMemoryDescriptorFromClient_Handler)(OSMetaClassBase * target, IOUserClient_CreateMemoryDescriptorFromClient_Args);\
+    static kern_return_t\
+    CreateMemoryDescriptorFromClient_Invoke(const IORPC rpc,\
+        OSMetaClassBase * target,\
+        CreateMemoryDescriptorFromClient_Handler func);\
+\
+    typedef kern_return_t (*CopyClientEntitlements_Handler)(OSMetaClassBase * target, IOUserClient_CopyClientEntitlements_Args);\
+    static kern_return_t\
+    CopyClientEntitlements_Invoke(const IORPC rpc,\
+        OSMetaClassBase * target,\
+        CopyClientEntitlements_Handler func);\
 \
     typedef kern_return_t (*_ExternalMethod_Handler)(OSMetaClassBase * target, IOUserClient__ExternalMethod_Args);\
     static kern_return_t\
@@ -389,6 +466,9 @@ public:\
 \
 protected:\
     /* _Impl methods */\
+\
+    kern_return_t\
+    CreateMemoryDescriptorFromClient_Impl(IOUserClient_CreateMemoryDescriptorFromClient_Args);\
 \
     void\
     KernelCompletion_Impl(IOUserClient_KernelCompletion_Args);\
@@ -420,8 +500,72 @@ public:\
 
 
 
+#define OSAction_IOUserClient_KernelCompletion_Methods \
+\
+public:\
+\
+    virtual kern_return_t\
+    Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;\
+\
+    static kern_return_t\
+    _Dispatch(OSAction_IOUserClient_KernelCompletion * self, const IORPC rpc);\
+\
+\
+protected:\
+    /* _Impl methods */\
+\
+\
+public:\
+    /* _Invoke methods */\
+\
+
+
+#define OSAction_IOUserClient_KernelCompletion_KernelMethods \
+\
+protected:\
+    /* _Impl methods */\
+\
+
+
+#define OSAction_IOUserClient_KernelCompletion_VirtualMethods \
+\
+public:\
+\
+
+
+
+class  __attribute__((availability(driverkit,introduced=20,message="Type-safe OSAction factory methods are available in DriverKit 20 and newer"))) OSAction_IOUserClient_KernelCompletionInterface : public OSInterface
+{
+public:
+};
+
+struct OSAction_IOUserClient_KernelCompletion_IVars;
+struct OSAction_IOUserClient_KernelCompletion_LocalIVars;
+
+class __attribute__((availability(driverkit,introduced=20,message="Type-safe OSAction factory methods are available in DriverKit 20 and newer"))) OSAction_IOUserClient_KernelCompletion : public OSAction, public OSAction_IOUserClient_KernelCompletionInterface
+{
+    OSDeclareDefaultStructorsWithDispatch(OSAction_IOUserClient_KernelCompletion);
+
+
+public:
+#ifdef OSAction_IOUserClient_KernelCompletion_DECLARE_IVARS
+OSAction_IOUserClient_KernelCompletion_DECLARE_IVARS
+#else /* OSAction_IOUserClient_KernelCompletion_DECLARE_IVARS */
+    union
+    {
+        OSAction_IOUserClient_KernelCompletion_IVars * ivars;
+        OSAction_IOUserClient_KernelCompletion_LocalIVars * lvars;
+    };
+#endif /* OSAction_IOUserClient_KernelCompletion_DECLARE_IVARS */
+
+    using super = OSAction;
+
+
+    OSAction_IOUserClient_KernelCompletion_VirtualMethods
+};
+
 #endif /* !__DOCUMENTATION__ */
 
-/* IOUserClient.iig:270- */
+/* IOUserClient.iig:302- */
 
 #endif /* ! _IOKIT_UIOUSERCLIENT_H */

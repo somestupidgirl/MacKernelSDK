@@ -67,12 +67,6 @@
 #ifndef _CDEFS_H_
 #define _CDEFS_H_
 
-#include <Availability.h>
-
-#ifndef __MAC_OS_X_VERSION_MIN_REQUIRED
-#error "Missing macOS target version"
-#endif
-
 #if defined(__cplusplus)
 #define __BEGIN_DECLS   extern "C" {
 #define __END_DECLS     }
@@ -102,6 +96,9 @@
 #endif
 #ifndef __has_attribute
 #define __has_attribute(x) 0
+#endif
+#ifndef __has_cpp_attribute
+#define __has_cpp_attribute(x) 0
 #endif
 #ifndef __has_extension
 #define __has_extension(x) 0
@@ -158,8 +155,16 @@
 #endif /* !NO_ANSI_KEYWORDS */
 #endif /* !(__STDC__ || __cplusplus) */
 
+/*
+ * __pure2 can be used for functions that are only a function of their scalar
+ * arguments (meaning they can't dereference pointers).
+ *
+ * __stateful_pure can be used for functions that have no side effects,
+ * but depend on the state of the memory.
+ */
 #define __dead2         __attribute__((__noreturn__))
 #define __pure2         __attribute__((__const__))
+#define __stateful_pure __attribute__((__pure__))
 
 /* __unused denotes variables and functions that may not be used, preventing
  * the compiler from warning about it if not used.
@@ -179,6 +184,22 @@
 #else
 #define __cold
 #endif
+
+/* __returns_nonnull marks functions that return a non-null pointer. */
+#if __has_attribute(returns_nonnull)
+#define __returns_nonnull __attribute((returns_nonnull))
+#else
+#define __returns_nonnull
+#endif
+
+/* __exported denotes symbols that should be exported even when symbols
+ * are hidden by default.
+ * __exported_push/_exported_pop are pragmas used to delimit a range of
+ *  symbols that should be exported even when symbols are hidden by default.
+ */
+#define __exported      __attribute__((__visibility__("default")))
+#define __exported_push _Pragma("GCC visibility push(default)")
+#define __exported_pop  _Pragma("GCC visibility pop")
 
 /* __deprecated causes the compiler to produce a warning when encountering
  * code using the deprecated functionality.
@@ -208,9 +229,21 @@
 #define __kpi_deprecated(_msg) __deprecated_msg(_msg)
 
 /* __unavailable causes the compiler to error out when encountering
- * code using the tagged function of variable.
+ * code using the tagged function
  */
-#define __unavailable   __attribute__((__unavailable__))
+#if __has_attribute(unavailable)
+#define __unavailable __attribute__((__unavailable__))
+#else
+#define __unavailable
+#endif
+
+#define __kpi_unavailable __unavailable
+
+#if   defined(__arm64__)
+#define __kpi_deprecated_arm64_macos_unavailable __unavailable
+#else
+#define __kpi_deprecated_arm64_macos_unavailable __deprecated
+#endif /* XNU_KERNEL_PRIVATE */
 
 /* Delete pseudo-keywords wherever they are not available or needed. */
 #ifndef __dead
@@ -297,6 +330,19 @@
 #endif
 
 /*
+ * Attributes to support Swift concurrency.
+ */
+#if __has_attribute(__swift_attr__)
+#define __swift_unavailable_from_async(_msg)    __attribute__((__swift_attr__("@_unavailableFromAsync(message: \"" _msg "\")")))
+#define __swift_nonisolated                     __attribute__((__swift_attr__("nonisolated")))
+#define __swift_nonisolated_unsafe              __attribute__((__swift_attr__("nonisolated(unsafe)")))
+#else
+#define __swift_unavailable_from_async(_msg)
+#define __swift_nonisolated
+#define __swift_nonisolated_unsafe
+#endif
+
+/*
  * __abortlike is the attribute to put on functions like abort() that are
  * typically used to mark assertions. These optimize the codegen
  * for outlining while still maintaining debugability.
@@ -376,11 +422,13 @@
  * types.
  */
 #define __printflike(fmtarg, firstvararg) \
-	        __attribute__((__format__ (__printf__, fmtarg, firstvararg)))
+	__attribute__((__format__ (__printf__, fmtarg, firstvararg)))
 #define __printf0like(fmtarg, firstvararg) \
-	        __attribute__((__format__ (__printf0__, fmtarg, firstvararg)))
+	__attribute__((__format__ (__printf0__, fmtarg, firstvararg)))
 #define __scanflike(fmtarg, firstvararg) \
-	        __attribute__((__format__ (__scanf__, fmtarg, firstvararg)))
+	__attribute__((__format__ (__scanf__, fmtarg, firstvararg)))
+#define __osloglike(fmtarg, firstvararg) \
+	__attribute__((__format__ (__os_log__, fmtarg, firstvararg)))
 
 #define __IDSTRING(name, string) static const char name[] __used = string
 
@@ -418,6 +466,18 @@
 #endif
 
 /*
+ * __alloc_align can be used to label function arguments that represent the
+ * alignment of the returned pointer.
+ */
+#ifndef __alloc_align
+#if __has_attribute(alloc_align)
+#define __alloc_align(n) __attribute__((alloc_align(n)))
+#else
+#define __alloc_align(n)
+#endif
+#endif // __alloc_align
+
+/*
  * __alloc_size can be used to label function arguments that represent the
  * size of memory that the function allocates and returns. The one-argument
  * form labels a single argument that gives the allocation size (where the
@@ -437,6 +497,94 @@
 #define __alloc_size(...)
 #endif
 #endif // __alloc_size
+
+/*
+ * Facilities below assist adoption of -Wunsafe-buffer-usage, an off-by-default
+ * Clang compiler warning that helps the developer minimize unsafe, raw
+ * buffer manipulation in the code that may lead to buffer overflow
+ * vulnerabilities.
+ *
+ * They are primarily designed for modern C++ code where -Wunsafe-buffer-usage
+ * comes with automatic fix-it hints that help the developer transform
+ * their code to use modern C++ containers, which may be made bounds-safe by
+ * linking against a version of the C++ standard library that offers
+ * bounds-checked containers.
+ * They can be used in plain C, but -fbounds-safety is the preferred solution
+ * for plain C (see also <ptrcheck.h>).
+ *
+ * Attribute __unsafe_buffer_usage can be used to label functions that should be
+ * avoided as they may perform or otherwise introduce unsafe buffer
+ * manipulation operations.
+ *
+ * Calls to such functions are flagged by -Wunsafe-buffer-usage, similarly to
+ * how unchecked buffer manipulation operations are flagged when observed
+ * by the compiler directly:
+ *
+ *   // An unsafe function that needs to be avoided.
+ *   __unsafe_buffer_usage
+ *   void foo(int *buf, size_t size);
+ *
+ *   // A safe alternative to foo().
+ *   void foo(std::span<int> buf);
+ *
+ *   void bar(size_t idx) {
+ *       int array[5];
+ *
+ *       // Direct unsafe buffer manipulation through subscript operator:
+ *       array[idx] = 3;  // warning [-Wunsafe-buffer-usage]
+ *       // Unsafe buffer manipulation through function foo():
+ *       foo(array, 5);   // warning [-Wunsafe-buffer-usage]
+ *       // Checked buffer manipulation, with bounds information automatically
+ *       // preserved for the purposes of runtime checks in standard library:
+ *       foo(array);      // no warning
+ *   }
+ *
+ * While annotating a function as __unsafe_buffer_usage has an effect similar
+ * to annotating it as __deprecated, the __unsafe_buffer_usage attribute
+ * should be used whenever the resulting warning needs to be controlled
+ * by the -Wunsafe-buffer-usage flag (which is turned off in codebases that
+ * don't attempt to achieve bounds safety this way) as opposed to -Wdeprecated
+ * (enabled in most codebases).
+ *
+ * The attribute does NOT suppress -Wunsafe-buffer-usage warnings inside
+ * the function's body; it simply introduces new warnings at each call site
+ * to help the developers avoid the function entirely. Most of the time
+ * it does not make sense to annotate a function as __unsafe_buffer_usage
+ * without providing the users with a safe alternative.
+ *
+ * Pragmas __unsafe_buffer_usage_begin and __unsafe_buffer_usage_end
+ * annotate a range of code as intentionally containing unsafe buffer
+ * operations. They suppress -Wunsafe-buffer-usage warnings
+ * for unsafe operations in range:
+ *
+ *   __unsafe_buffer_usage_begin
+ *   array[idx] = 3; // warning suppressed
+ *   foo(array, 5);  // warning suppressed
+ *   __unsafe_buffer_usage_end
+ *
+ * These pragmas are NOT a way to mass-annotate functions with the attribute
+ * __unsafe_buffer_usage. Functions declared within the pragma range
+ * do NOT get annotated automatically. In some rare situations it makes sense
+ * to do all three: put the attribute on the function, put pragmas inside
+ * the body of the function, and put pragmas around some call sites.
+ */
+#if __has_cpp_attribute(clang::unsafe_buffer_usage)
+#define __has_safe_buffers 1
+#define __unsafe_buffer_usage [[clang::unsafe_buffer_usage]]
+#elif __has_attribute(unsafe_buffer_usage)
+#define __has_safe_buffers 1
+#define __unsafe_buffer_usage __attribute__((__unsafe_buffer_usage__))
+#else
+#define __has_safe_buffers 0
+#define __unsafe_buffer_usage
+#endif
+#if __has_safe_buffers
+#define __unsafe_buffer_usage_begin _Pragma("clang unsafe_buffer_usage begin")
+#define __unsafe_buffer_usage_end   _Pragma("clang unsafe_buffer_usage end")
+#else
+#define __unsafe_buffer_usage_begin
+#define __unsafe_buffer_usage_end
+#endif
 
 /*
  * COMPILATION ENVIRONMENTS -- see compat(5) for additional detail
@@ -479,7 +627,7 @@
 #define __DARWIN_ONLY_64_BIT_INO_T      0
 #define __DARWIN_ONLY_UNIX_CONFORMANCE  0
 #define __DARWIN_ONLY_VERS_1050         0
-#if defined(__x86_64__) && __MAC_OS_X_VERSION_MIN_REQUIRED >= __MAC_10_10
+#if defined(__x86_64__)
 #define __DARWIN_SUF_DARWIN14   "_darwin14"
 #define __DARWIN14_ALIAS(sym)   __asm("_" __STRING(sym) __DARWIN_SUF_DARWIN14)
 #else
@@ -504,14 +652,6 @@
  * pre-10.5, and it is the default compilation environment, revert the
  * compilation environment to pre-__DARWIN_UNIX03.
  */
-#if !defined(__DARWIN_ONLY_UNIX_CONFORMANCE)
-#  if defined(__LP64__)
-#    define __DARWIN_ONLY_UNIX_CONFORMANCE 1
-#  else /* !__LP64__ */
-#    define __DARWIN_ONLY_UNIX_CONFORMANCE 0
-#  endif /* __LP64__ */
-#endif /* !__DARWIN_ONLY_UNIX_CONFORMANCE */
-
 #if !defined(__DARWIN_UNIX03)
 #    define __DARWIN_UNIX03     0
 #endif /* !__DARWIN_UNIX03 */
@@ -744,7 +884,19 @@
  * catastrophic run-time failures.
  */
 #ifndef __CAST_AWAY_QUALIFIER
-#define __CAST_AWAY_QUALIFIER(variable, qualifier, type)  (type) (long)(variable)
+/*
+ * XXX: this shouldn't ignore anything more than -Wcast-qual,
+ * but the old implementation made it an almighty cast that
+ * ignored everything, so things break left and right if you
+ * make it only ignore -Wcast-qual.
+ */
+#define __CAST_AWAY_QUALIFIER(variable, qualifier, type) \
+	_Pragma("GCC diagnostic push") \
+	_Pragma("GCC diagnostic ignored \"-Wcast-qual\"") \
+	_Pragma("GCC diagnostic ignored \"-Wcast-align\"") \
+	_Pragma("GCC diagnostic ignored \"-Waddress-of-packed-member\"") \
+	((type)(variable)) \
+	_Pragma("GCC diagnostic pop")
 #endif
 
 /*
@@ -755,11 +907,86 @@
 #define __XNU_PRIVATE_EXTERN __attribute__((visibility("hidden")))
 #endif
 
+#if __has_include(<ptrcheck.h>)
+#include <ptrcheck.h>
+#else
+/*
+ * We intentionally define to nothing pointer attributes which do not have an
+ * impact on the ABI. __indexable and __bidi_indexable are not defined because
+ * of the ABI incompatibility that makes the diagnostic preferable.
+ */
+#define __has_ptrcheck 0
+#define __single
+#define __unsafe_indexable
+#define __counted_by(N)
+#define __counted_by_or_null(N)
+#define __sized_by(N)
+#define __sized_by_or_null(N)
+#define __ended_by(E)
+#define __terminated_by(T)
+#define __null_terminated
+
+/*
+ * Similarly, we intentionally define to nothing the
+ * __ptrcheck_abi_assume_single and __ptrcheck_abi_assume_unsafe_indexable
+ * macros because they do not lead to an ABI incompatibility. However, we do not
+ * define the indexable and unsafe_indexable ones because the diagnostic is
+ * better than the silent ABI break.
+ */
+#define __ptrcheck_abi_assume_single()
+#define __ptrcheck_abi_assume_unsafe_indexable()
+
+/* __unsafe_forge intrinsics are defined as regular C casts. */
+#define __unsafe_forge_bidi_indexable(T, P, S) ((T)(P))
+#define __unsafe_forge_single(T, P) ((T)(P))
+#define __unsafe_forge_terminated_by(T, P, E) ((T)(P))
+#define __unsafe_forge_null_terminated(T, P) ((T)(P))
+#define __terminated_by_to_indexable(P) (P)
+#define __unsafe_terminated_by_to_indexable(P) (P)
+#define __null_terminated_to_indexable(P) (P)
+#define __unsafe_null_terminated_to_indexable(P) (P)
+#define __unsafe_terminated_by_from_indexable(T, P, ...) (P)
+#define __unsafe_null_terminated_from_indexable(P, ...) (P)
+
+/* decay operates normally; attribute is meaningless without pointer checks. */
+#define __array_decay_dicards_count_in_parameters
+
+/* this is a write-once variable; not useful without pointer checks. */
+#define __unsafe_late_const
+
+#define __ptrcheck_unavailable
+#define __ptrcheck_unavailable_r(REPLACEMENT)
+
+#endif /* !__has_include(<ptrcheck.h>) */
+
+#if KERNEL && !BOUND_CHECKS && !__has_ptrcheck
+/*
+ * With pointer checks disabled, we define __indexable to allow source to still
+ * contain these annotations. This is safe in builds which _uniformly_ disable
+ * pointer checks (but not in builds which inconsistently have them enabled).
+ */
+
+#define __indexable
+#define __bidi_indexable
+#endif
+
+#define __ASSUME_PTR_ABI_SINGLE_BEGIN       __ptrcheck_abi_assume_single()
+#define __ASSUME_PTR_ABI_SINGLE_END         __ptrcheck_abi_assume_unsafe_indexable()
+
+#if __has_ptrcheck
+#define __header_indexable                  __indexable
+#define __header_bidi_indexable             __bidi_indexable
+#else
+#define __header_indexable
+#define __header_bidi_indexable
+#endif
+
 /*
  * Architecture validation for current SDK
  */
 #if !defined(__sys_cdefs_arch_unknown__) && defined(__i386__)
 #elif !defined(__sys_cdefs_arch_unknown__) && defined(__x86_64__)
+#elif !defined(__sys_cdefs_arch_unknown__) && defined(__arm__)
 #elif !defined(__sys_cdefs_arch_unknown__) && defined(__arm64__)
 #else
 #error Unsupported architecture
@@ -776,17 +1003,24 @@
 #define __improbable(x) __builtin_expect(!!(x), 0)
 #endif /* !defined(__probable) && !defined(__improbable) */
 
-#if defined(__cplusplus)
-#define __container_of(ptr, type, field) __extension__({ \
-	        const typeof(((type *)nullptr)->field) *__ptr = (ptr); \
-	        (type *)((uintptr_t)__ptr - offsetof(type, field)); \
-	})
-#else
-#define __container_of(ptr, type, field) __extension__({ \
-	        const typeof(((type *)NULL)->field) *__ptr = (ptr); \
-	        (type *)((uintptr_t)__ptr - offsetof(type, field)); \
-	})
-#endif
+#define __container_of(ptr, type_t, field) __extension__({ \
+	const __typeof__(((type_t *)NULL)->field) *__ptr = (ptr);               \
+	uintptr_t __result = (uintptr_t)__ptr - offsetof(type_t, field);        \
+	if (__ptr) __builtin_assume(__result != 0);                             \
+	__unsafe_forge_single(type_t *, __result);                              \
+})
+
+#define __container_of_safe(ptr, type_t, field) __extension__({ \
+	const __typeof__(((type_t *)NULL)->field) *__ptr_or_null = (ptr);       \
+	__ptr_or_null ? __container_of(__ptr_or_null, type_t, field) : NULL;    \
+})
+
+/*
+ * This forces the optimizer to materialize the specified variable value,
+ * and prevents any reordering of operations done to it.
+ */
+#define __compiler_materialize_and_prevent_reordering_on(var) \
+	__asm__ ("" : "=r"(var) : "0"(var))
 
 
 #define __compiler_barrier() __asm__ __volatile__("" ::: "memory")
@@ -830,6 +1064,47 @@
 	        typedef _type _name; enum __VA_ARGS__ __enum_open __enum_options
 #define __options_closed_decl(_name, _type, ...) \
 	        typedef _type _name; enum __VA_ARGS__ __enum_closed __enum_options
+#endif
+
+
+#if defined(KERNEL) && __has_attribute(xnu_usage_semantics)
+/*
+ * These macros can be used to annotate type definitions or scalar structure
+ * fields to inform the compiler about which semantic they have with regards
+ * to the content of the underlying memory represented by such type or field.
+ *
+ * This information is used in the analysis of the types performed by the
+ * signature based type segregation implemented in kalloc.
+ */
+#define __kernel_ptr_semantics __attribute__((xnu_usage_semantics("pointer")))
+#define __kernel_data_semantics __attribute__((xnu_usage_semantics("data")))
+#define __kernel_dual_semantics __attribute__((xnu_usage_semantics("pointer", "data")))
+
+#else  /* defined(KERNEL) && __has_attribute(xnu_usage_semantics) */
+
+#define __kernel_ptr_semantics
+#define __kernel_data_semantics
+#define __kernel_dual_semantics
+
+#endif /* defined(KERNEL) && __has_attribute(xnu_usage_semantics) */
+
+
+#if defined(KERNEL_PRIVATE) && \
+        __has_attribute(xnu_data_size) && \
+        __has_attribute(xnu_returns_data_pointer)
+/*
+ * Annotate function parameters to specify that they semantically
+ * represent the size of a data-only backing storage.
+ */
+# define __xnu_data_size __attribute__((xnu_data_size))
+/*
+ * Annotate function declarations to specify that the pointer they return
+ * points to a data-only backing storage.
+ */
+# define __xnu_returns_data_pointer __attribute__((xnu_returns_data_pointer))
+#else
+# define __xnu_data_size
+# define __xnu_returns_data_pointer
 #endif
 
 #endif /* !_CDEFS_H_ */

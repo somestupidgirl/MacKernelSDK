@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 1998-2000 Apple Computer, Inc. All rights reserved.
+ * Copyright (c) 1998-2021 Apple Computer, Inc. All rights reserved.
  *
  * @APPLE_LICENSE_HEADER_START@
  * 
@@ -36,14 +36,19 @@
 #include <IOKit/pwr_mgt/RootDomain.h>
 #include <IOKit/pci/IOAGPDevice.h>
 
-#ifndef __MAC_OS_X_VERSION_MIN_REQUIRED
-#error "Missing macOS target version"
-#endif
+#include <stdatomic.h>
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 class IOPCIConfigurator;
 class IOPCIDevice;
 class IOPCIMessagedInterruptController;
+class IOPCIHostBridgeData;
+
+enum
+{
+	kCheckLinkParents  = 0x00000001,
+	kCheckLinkForPower = 0x00000002,
+};
 
 enum {
     kIOPCIResourceTypeMemory         = 0,
@@ -53,16 +58,77 @@ enum {
     kIOPCIResourceTypeCount          = 4,
 };
 
+// Adapter hotplug states
+enum {
+    kIOPCIAdapterPresent           = 0,
+    // Summary: Adapter present, slot powered, power indicator on
+    // Transitions:
+    //     -> kIOPCIAdapterHotRemovePending: Attn Button pressed
+
+    kIOPCIAdapterHotAddPending     = 1,
+    // Summary: Adapter present, slot not powered, power indicator blinking. 5s
+    //          "abort interval" timer started.
+    // Transitions:
+    //    -> kIOPCIAdapterPresent: 5s elapses. Power controller turned.
+    //    -> kIOPCIAdapterNotPresent: Attention button pressed again before 5s
+    //       elapses. Timer cancelled.
+
+    kIOPCIAdapterNotPresent        = 2,
+    // Summary: Adapter not present, slot not powered, power indicator off
+    // Transitions:
+    //   -> kIOPCIAdapterHotAddPending: Attn Button pressed
+
+    kIOPCIAdapterHotRemovePending  = 3,
+    // Summary: Adapter present, slot powered, power indicator blinking. 5s
+    //          "abort interval" timer started.
+    // Transitions:
+    //   -> kIOPCIAdapterNotPresentPending: 5s elapses. nub terminated and
+    //      power controller turned off. Another timer set for 1s.
+    //   -> kIOPCIAdapterPresent: Attention button pressed again before 5s
+    //      elapses. Timer cancelled.
+
+    kIOPCIAdapterNotPresentPending = 4,
+    // Summary: Adapter not present, slot not powered, power indicator blinking.
+    //          1s timer started.
+    //
+    // In this state, software must 1 second before turning off the
+    // power indicator or attempting to turn on the power controller.
+    // (PCIe base spec sec 6.7.1.8 ("Power Controller"))
+    // Transitions:
+    //   -> kIOPCIAdapterNotPresent: 1s timer elapses, turn off power
+    //      indicator, allow hotplugs.
+
+    kIOPCIAdapterUnused            = 5,
+    // Summary: Adapter hotplug not supported.
+};
+
+typedef struct
+{
+    IOService * device;
+    uintptr_t op;
+    void * result;
+    void * arg;
+} configOpParams;
+
+typedef struct
+{
+    IOService * provider;
+    uint8_t busNum;
+} probeBusParams;
+
 /*!
     @class IOPCIBridge
     @abstract   Base class for all PCI bridge drivers.
 */
 
-class IOPCIBridge : public IOService
+__exported_push
+class __kpi_deprecated("Use PCIDriverKit") IOPCIBridge : public IOService
 {
     friend class IOPCIDevice;
     friend class IOPCI2PCIBridge;
     friend class IOPCIConfigurator;
+    friend class IOPCIEventSource;
+    friend class IOPCIHostBridge;
 
     OSDeclareAbstractStructors(IOPCIBridge)
 
@@ -74,27 +140,26 @@ private:
 
     void removeDevice( IOPCIDevice * device, IOOptionBits options = 0 );
 
-	void restoreQEnter(IOPCIDevice * device);
+    void restoreQEnter(IOPCIDevice * device);
     void restoreQRemove(IOPCIDevice * device);
 
-	IOReturn restoreTunnelState(IOPCIDevice * rootDevice, IOOptionBits options, 
+    IOReturn restoreTunnelState(IOPCIDevice * rootDevice, IOOptionBits options, 
                                 bool * didTunnelController);
     IOReturn restoreMachineState( IOOptionBits options, IOPCIDevice * device );
     void tunnelsWait(IOPCIDevice * device);
-    static IOReturn finishMachineState(IOOptionBits options);
-	static IOReturn systemPowerChange(void * target, void * refCon,
-										UInt32 messageType, IOService * service,
-										void * messageArgument, vm_size_t argSize);
 
     IOReturn _restoreDeviceState( IOPCIDevice * device, IOOptionBits options );
     IOReturn _restoreDeviceDependents(IOPCIDevice * device, IOOptionBits options, IOPCIDevice * forDependent);
+
+    IOReturn resolveInterrupts(IOPCIDevice * nub );
     IOReturn resolveLegacyInterrupts( IOService * provider, IOPCIDevice * nub );
-    IOReturn resolveMSIInterrupts   ( IOService * provider, IOPCIDevice * nub );
+    IOReturn resolveMSIInterrupts   ( IOService * provider, IOPCIDevice * nub, UInt32 numRequired = 0, UInt32 numRequested = 0 );
 
     IOReturn relocate(IOPCIDevice * device, uint32_t options);
-	void spaceFromProperties( IORegistryEntry * regEntry,
+    void spaceFromProperties( IORegistryEntry * regEntry,
                               IOPCIAddressSpace * space );
-	void updateWakeReason(IOPCIDevice * device);
+    void updateWakeReason(IOPCIDevice * device);
+    bool childPrefersMSIX( IOPCIDevice * device );
 
 protected:
 #if !defined(__arm64__)
@@ -103,12 +168,12 @@ protected:
     static SInt64 compareAddressCell( UInt32 cellCount, UInt32 cleft[], UInt32 cright[] );
 #endif
     IOReturn setDeviceASPMBits(IOPCIDevice * device, uint32_t bits);
+    IOReturn setDeviceASPML1Bit(IOPCIDevice * device, uint32_t bits);
     IOReturn setDeviceL1PMBits(IOPCIDevice * device, uint32_t bits);
     IOReturn setDeviceCLKREQBits(IOPCIDevice * device, uint32_t bits);
 
-    IOReturn setDevicePowerState(IOPCIDevice * device, IOOptionBits options,
-								 unsigned long prevState, unsigned long newState);
-    static IOReturn configOp(IOService * device, uintptr_t op, void * result, void * arg = 0);
+    IOReturn setDevicePowerState(IOPCIDevice * device, IOOptionBits options, unsigned long prevState, unsigned long newState);
+    IOReturn configOp(configOpParams *params);
     static void     deferredProbe(IOPCIDevice * device);
 
     void * __reserved1;
@@ -121,6 +186,11 @@ protected:
     {
         struct IOPCIRange * rangeLists[kIOPCIResourceTypeCount];
         IOPCIMessagedInterruptController *messagedInterruptController;
+        IOPCIHostBridgeData *hostBridgeData;
+        atomic_bool readyToProbe;
+        bool commandCompletedSupport;
+        bool commandSent;
+        bool childrenInReset;
     };
 
 /*! @var reserved
@@ -130,11 +200,10 @@ private:
     ExpansionData *reserved;
 
 protected:
-	IOWorkLoop * getConfiguratorWorkLoop(void) const;
+    IOWorkLoop * getConfiguratorWorkLoop(void) const;
 
 public:
-	static IOPCIEventSource * createEventSource(
-			         OSObject * owner, IOPCIEventSource::Action action, uint32_t options);
+    static IOPCIEventSource * createEventSource(OSObject * owner, IOPCIEventSource::Action action, uint32_t options);
 
 public:
     virtual void probeBus( IOService * provider, UInt8 busNum );
@@ -183,28 +252,28 @@ private:
     virtual IOReturn getDTNubAddressing( IOPCIDevice * nub );
 
 public:
-    virtual void free( void ) APPLE_KEXT_OVERRIDE;
+    virtual void free( void );
 
-    virtual bool start( IOService * provider ) APPLE_KEXT_OVERRIDE;
+    virtual bool start( IOService * provider );
 
-    virtual void stop( IOService * provider ) APPLE_KEXT_OVERRIDE;
+    virtual void stop( IOService * provider );
 
     virtual bool configure( IOService * provider );
 
-	virtual IOReturn setProperties(OSObject * properties) APPLE_KEXT_OVERRIDE;
+    virtual IOReturn setProperties(OSObject * properties);
 
     virtual IOReturn newUserClient(task_t owningTask, void * securityID,
                                    UInt32 type,  OSDictionary * properties,
-                                   IOUserClient ** handler) APPLE_KEXT_OVERRIDE;
+                                   IOUserClient ** handler);
 
-	virtual unsigned long maxCapabilityForDomainState ( IOPMPowerFlags domainState ) APPLE_KEXT_OVERRIDE;
-	virtual unsigned long initialPowerStateForDomainState ( IOPMPowerFlags domainState ) APPLE_KEXT_OVERRIDE;
-	virtual unsigned long powerStateForDomainState ( IOPMPowerFlags domainState ) APPLE_KEXT_OVERRIDE;
+    virtual unsigned long maxCapabilityForDomainState ( IOPMPowerFlags domainState );
+    virtual unsigned long initialPowerStateForDomainState ( IOPMPowerFlags domainState );
+    virtual unsigned long powerStateForDomainState ( IOPMPowerFlags domainState );
 
     virtual IOReturn callPlatformFunction(const OSSymbol * functionName,
                                           bool waitForFunction,
                                           void * param1, void * param2,
-                                          void * param3, void * param4) APPLE_KEXT_OVERRIDE;
+                                          void * param3, void * param4);
 
     /* * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
@@ -236,30 +305,30 @@ public:
 
     /* * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
-    virtual IOReturn createAGPSpace( IOAGPDevice * master,
+    virtual IOReturn createAGPSpace( IOAGPDevice * lead,
                                      IOOptionBits options,
                                      IOPhysicalAddress * address, 
                                      IOPhysicalLength * length );
 
-    virtual IOReturn destroyAGPSpace( IOAGPDevice * master );
+    virtual IOReturn destroyAGPSpace( IOAGPDevice * lead );
 
-    virtual IORangeAllocator * getAGPRangeAllocator( IOAGPDevice * master );
+    virtual IORangeAllocator * getAGPRangeAllocator( IOAGPDevice * lead );
 
-    virtual IOOptionBits getAGPStatus( IOAGPDevice * master,
+    virtual IOOptionBits getAGPStatus( IOAGPDevice * lead,
                                        IOOptionBits options = 0 );
-    virtual IOReturn resetAGPDevice( IOAGPDevice * master,
+    virtual IOReturn resetAGPDevice( IOAGPDevice * lead,
                                      IOOptionBits options = 0 );
 
-    virtual IOReturn getAGPSpace( IOAGPDevice * master,
+    virtual IOReturn getAGPSpace( IOAGPDevice * lead,
                                   IOPhysicalAddress * address, 
                                   IOPhysicalLength * length );
 
-    virtual IOReturn commitAGPMemory( IOAGPDevice * master, 
+    virtual IOReturn commitAGPMemory( IOAGPDevice * lead, 
                                       IOMemoryDescriptor * memory,
                                       IOByteCount agpOffset,
                                       IOOptionBits options );
 
-    virtual IOReturn releaseAGPMemory(  IOAGPDevice * master, 
+    virtual IOReturn releaseAGPMemory(  IOAGPDevice * lead, 
                                         IOMemoryDescriptor * memory, 
                                         IOByteCount agpOffset,
                                         IOOptionBits options );
@@ -283,44 +352,51 @@ protected:
     virtual IOReturn setDeviceASPMState(IOPCIDevice * device,
                                 IOService * client, IOOptionBits state);
 
-#if __MAC_OS_X_VERSION_MIN_REQUIRED >= __MAC_10_7
     OSMetaClassDeclareReservedUsed(IOPCIBridge, 3);
     virtual IOReturn checkLink(uint32_t options = 0);
-#else
-    OSMetaClassDeclareReservedUnused(IOPCIBridge,  3);
-#endif
 
-#if __MAC_OS_X_VERSION_MIN_REQUIRED >= __MAC_10_10
     OSMetaClassDeclareReservedUsed(IOPCIBridge, 4);
-	  virtual IOReturn enableLTR(IOPCIDevice * device, bool enable);
+    virtual IOReturn enableLTR(IOPCIDevice * device, bool enable);
 
     OSMetaClassDeclareReservedUsed(IOPCIBridge, 5);
     virtual IOPCIEventSource * createEventSource(IOPCIDevice * device,
-			OSObject * owner, IOPCIEventSource::Action action, uint32_t options);
-#else
-    OSMetaClassDeclareReservedUnused(IOPCIBridge,  4);
-    OSMetaClassDeclareReservedUnused(IOPCIBridge,  5);
-#endif
+                                             OSObject * owner, IOPCIEventSource::Action action, uint32_t options);
 
-#if __MAC_OS_X_VERSION_MIN_REQUIRED >= __MAC_12_0
     OSMetaClassDeclareReservedUsed(IOPCIBridge,  6);
     virtual UInt32 extendedFindPCICapability(struct IOPCIConfigEntry * entry,
                                              UInt32 capabilityID,
                                              IOByteCount * offset = NULL);
+
 public:
     virtual bool init( OSDictionary *  propTable );
-#else
-    OSMetaClassDeclareReservedUnused(IOPCIBridge,  6);
-#endif
-  
+
+protected:
+    OSMetaClassDeclareReservedUsed(IOPCIBridge,  7);
+    virtual IOReturn setLinkSpeed(tIOPCILinkSpeed linkSpeed, bool retrain) = 0;
+
+    OSMetaClassDeclareReservedUsed(IOPCIBridge,  8);
+    virtual IOReturn getLinkSpeed(tIOPCILinkSpeed *linkSpeed) = 0;
+
+    bool isSupportedLinkSpeed(IOPCIDevice *device, tIOPCILinkSpeed linkSpeed);
+    void setTargetLinkSpeed(IOPCIDevice *device, tIOPCILinkSpeed linkSpeed);
+    IOReturn linkRetrain(IOPCIDevice *device, bool waitForLinkUp);
+
+    OSMetaClassDeclareReservedUsed(IOPCIBridge,  9);
+	virtual void warmResetDisable(void);
+
+    OSMetaClassDeclareReservedUsed(IOPCIBridge, 10);
+	virtual void warmResetEnable(void);
+
+    OSMetaClassDeclareReservedUsed(IOPCIBridge, 11);
+	virtual bool supportsWarmReset(void);
+
+    OSMetaClassDeclareReservedUsed(IOPCIBridge, 12);
+	virtual IOReturn waitForLinkUp(IOPCIDevice *bridgeDevice);
+
+    OSMetaClassDeclareReservedUsed(IOPCIBridge, 13);
+	virtual IOReturn busProbe(IOPCIDevice *bridgeDevice, uint32_t options);
+
     // Unused Padding
-    OSMetaClassDeclareReservedUnused(IOPCIBridge,  7);
-    OSMetaClassDeclareReservedUnused(IOPCIBridge,  8);
-    OSMetaClassDeclareReservedUnused(IOPCIBridge,  9);
-    OSMetaClassDeclareReservedUnused(IOPCIBridge, 10);
-    OSMetaClassDeclareReservedUnused(IOPCIBridge, 11);
-    OSMetaClassDeclareReservedUnused(IOPCIBridge, 12);
-    OSMetaClassDeclareReservedUnused(IOPCIBridge, 13);
     OSMetaClassDeclareReservedUnused(IOPCIBridge, 14);
     OSMetaClassDeclareReservedUnused(IOPCIBridge, 15);
     OSMetaClassDeclareReservedUnused(IOPCIBridge, 16);
@@ -339,11 +415,76 @@ public:
     OSMetaClassDeclareReservedUnused(IOPCIBridge, 29);
     OSMetaClassDeclareReservedUnused(IOPCIBridge, 30);
     OSMetaClassDeclareReservedUnused(IOPCIBridge, 31);
+
+#if TARGET_CPU_ARM || TARGET_CPU_ARM64
+protected:
+
+    virtual IOReturn deviceMemoryRead(IOMemoryDescriptor* sourceBase,
+                                     IOByteCount         sourceOffset,
+                                     IOMemoryDescriptor* destinationBase,
+                                     IOByteCount         destinationOffset,
+                                     IOByteCount         size);
+
+    virtual IOReturn deviceMemoryRead(IOMemoryDescriptor* sourceBase,
+                                      IOByteCount         sourceOffset,
+                                      void*               destination,
+                                      IOByteCount         size);
+
+#endif
+
+private:
+	IOReturn childClientCrashRecovery(IOPCIDevice *child);
+	IOReturn childClientCrashRecoveryGated(IOPCIDevice *child);
+	void hotReset(IOPCIDevice *bridgeDevice);
+	void warmReset(void);
+	IOReturn waitForResetComplete(void);
+    IOReturn resetDeviceGated(tIOPCIDeviceResetTypes *type,
+							  tIOPCIDeviceResetOptions *options);
+    IOReturn waitForTerminateThreadCall(thread_call_t threadCall);
+    IOReturn waitForDeviceReady(IOPCIDevice *child);
+
+protected:
+    void slotControlWrite(IOPCIDevice *device, uint16_t data, uint16_t mask);
+
+public:
+    void setInReset(bool inReset);
+
+private:
+    void probeBusGated( probeBusParams *params );
+
+public:
+    /*! @function resetDevice
+     *   @abstract     Reset the downstream PCIe device.
+	 *   @discussion   If this is a multi-function device, all functions associated with the device will be reset.
+	 *                 Device configuration state is saved prior to resetting the device and restored after reset completes.
+	 *                 During reset, the caller must not attempt to access the device.
+	 *                 This call will block until the link comes up and the device is usable (except for type kIOPCIDeviceResetTypeWarmResetDisable).
+	 *   @param type     tIOPCIDeviceResetTypes.
+	 *   @param options  tIOPCIDeviceResetOptions.
+	 *   @return       kIOReturnSuccess if the reset specified is supported
+	 */
+    IOReturn resetDevice(tIOPCIDeviceResetTypes type,
+						 tIOPCIDeviceResetOptions options = kIOPCIDeviceResetOptionNone);
+
+protected:
+	void updateLinkStatusProperty(uint16_t linkStatus);
+
+	// findDeviceByXXX retains the returned IOPCIDevice object
+	IOPCIDevice *findDeviceByBDF(IOPCIAddressSpace space);
+	IOPCIDevice *findDeviceByMemAddress(IOPhysicalAddress address);
+
+private:
+    void waitForDartToQuiesce(IOPCIDevice *nub);
+	tIOPCIDeviceResetTypes getChildResetType(IOPCIDevice *child);
+	void calculateL1PMParameters(IOPCIDevice *port, IOPCIDevice *linkPartner);
+
+protected:
+	static bool hasBusLeadCTOBug(uint32_t vendorDevice);
 };
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
-class IOPCI2PCIBridge : public IOPCIBridge
+class __kpi_deprecated("Use PCIDriverKit") IOPCI2PCIBridge : public IOPCIBridge
 {
     friend class IOPCIEventSource;
     friend class IOPCIDevice;
@@ -351,35 +492,39 @@ class IOPCI2PCIBridge : public IOPCIBridge
     OSDeclareDefaultStructors(IOPCI2PCIBridge)
 
 protected:
-	IOFilterInterruptEventSource * fBridgeInterruptSource;
+    IOInterruptEventSource * fBridgeInterruptSource;
 
 private:
     IOPCIDevice *                  fBridgeDevice;
-	IOTimerEventSource *	       fTimerProbeES;
-	IOWorkLoop *                   fWorkLoop;
-	IOPMDriverAssertionID 		   fPMAssertion;
+    IOTimerEventSource *           fTimerProbeES;
+    IOTimerEventSource *           fAttnButtonTimer;
+    IOTimerEventSource *           fDLLSCEventTimer;
+    IOWorkLoop *                   fWorkLoop;
+    IOPMDriverAssertionID          fPMAssertion;
     IOSimpleLock *                 fISRLock;
     struct IOPCIAERRoot *          fAERRoot;
-	uint32_t                       __resvA[6];
-	int32_t                        fTunnelL1EnableCount;
-	uint32_t                       fHotplugCount;
+    uint32_t                       fTimerProbeOptions;
+    uint32_t                       __resvA[5];
+    int32_t                        fTunnelL1EnableCount;
+    uint32_t                       fHotplugCount;
 
-	uint8_t                        _resvA[3];
+    uint8_t                        _resvA[3];
     uint8_t                        fHotPlugInts;
-	uint8_t                        fIntsPending;
-	uint8_t                        fIsAERRoot;
+    uint8_t                        fIntsPending;
+    uint8_t                        fIsAERRoot;
 
-	uint8_t                        fPresence;
-	uint8_t                        fWaitingLinkEnable;
-	uint8_t                        fLinkChangeOnly;
-	uint8_t                        fBridgeInterruptEnablePending;
-	uint8_t                        fNeedProbe;
-	uint8_t                        fPresenceInt;
-	uint8_t						   fBridgeMSI;
-	uint8_t						   fNoDevice;
-	uint8_t						   fLinkControlWithPM;
-	uint8_t						   fPowerState;
-	char						   fLogName[32];
+    uint8_t                        fPresence;
+    uint8_t                        fWaitingLinkEnable;
+    uint8_t                        fLinkChangeOnly;
+    uint8_t                        fBridgeInterruptEnablePending;
+    uint8_t                        fNeedProbe;
+    uint8_t                        fPresenceInt;
+    uint8_t                        fBridgeMSI;
+    uint8_t                        fNoDevice;
+    uint8_t                        fLinkControlWithPM;
+    uint8_t                        fPowerState;
+    uint8_t                        fAdapterState;
+    char                           fLogName[32];
 ;
 
 /*! @struct ExpansionData
@@ -393,73 +538,84 @@ private:
 
 public:
 
-    virtual UInt8 firstBusNum( void ) APPLE_KEXT_OVERRIDE;
-    virtual UInt8 lastBusNum( void ) APPLE_KEXT_OVERRIDE;
+    virtual UInt8 firstBusNum( void ) override;
+    virtual UInt8 lastBusNum( void ) override;
 
 public:
-    virtual void free() APPLE_KEXT_OVERRIDE;
+    virtual void free() override;
 
-    virtual bool serializeProperties( OSSerialize * serialize ) const APPLE_KEXT_OVERRIDE;
+    virtual bool serializeProperties( OSSerialize * serialize ) const override;
 
     virtual IOService * probe(  IOService *     provider,
-                                SInt32 *        score ) APPLE_KEXT_OVERRIDE;
+                                SInt32 *        score ) override;
 
-    virtual bool start( IOService * provider ) APPLE_KEXT_OVERRIDE;
+    virtual bool start( IOService * provider ) override;
 
-    virtual void stop( IOService * provider ) APPLE_KEXT_OVERRIDE;
+    virtual void stop( IOService * provider ) override;
 
-    virtual bool configure( IOService * provider ) APPLE_KEXT_OVERRIDE;
+    virtual bool configure( IOService * provider ) override;
 
-    virtual void probeBus( IOService * provider, UInt8 busNum ) APPLE_KEXT_OVERRIDE;
+    virtual void probeBus( IOService * provider, UInt8 busNum ) override;
 
-    virtual IOReturn requestProbe( IOOptionBits options ) APPLE_KEXT_OVERRIDE;
+    virtual IOReturn requestProbe( IOOptionBits options ) override;
 
-    virtual void systemWillShutdown(IOOptionBits specifier) APPLE_KEXT_OVERRIDE;
+    virtual void systemWillShutdown(IOOptionBits specifier) override;
 
     virtual void saveBridgeState( void );
 
     virtual void restoreBridgeState( void );
 
     IOReturn setPowerState( unsigned long powerState,
-                            IOService * whatDevice ) APPLE_KEXT_OVERRIDE;
+                            IOService * whatDevice ) override;
 
-	void adjustPowerState(unsigned long state);
+    virtual IOReturn powerStateDidChangeTo (IOPMPowerFlags  capabilities,
+                                            unsigned long   stateNumber,
+                                            IOService*      whatDevice) override;
+
+    void adjustPowerState(unsigned long state);
+
+    virtual IOReturn addPowerChild( IOService * theChild ) override;
+
+    virtual IOReturn removePowerChild( IOPowerConnection * theChild ) override;
 
     virtual IOReturn saveDeviceState( IOPCIDevice * device,
-                                      IOOptionBits options = 0 ) APPLE_KEXT_OVERRIDE;
+                                      IOOptionBits options = 0 ) override;
 
-    virtual bool publishNub( IOPCIDevice * nub, UInt32 index ) APPLE_KEXT_OVERRIDE;
+    virtual bool publishNub( IOPCIDevice * nub, UInt32 index ) override;
 
-    virtual IODeviceMemory * ioDeviceMemory( void ) APPLE_KEXT_OVERRIDE;
+    virtual IODeviceMemory * ioDeviceMemory( void ) override;
 
-    virtual IOPCIAddressSpace getBridgeSpace( void ) APPLE_KEXT_OVERRIDE;
+    virtual IOPCIAddressSpace getBridgeSpace( void ) override;
 
-    virtual UInt32 configRead32( IOPCIAddressSpace space, UInt8 offset ) APPLE_KEXT_OVERRIDE;
+    virtual UInt32 configRead32( IOPCIAddressSpace space, UInt8 offset ) override;
     virtual void configWrite32( IOPCIAddressSpace space,
-                                        UInt8 offset, UInt32 data ) APPLE_KEXT_OVERRIDE;
-    virtual UInt16 configRead16( IOPCIAddressSpace space, UInt8 offset ) APPLE_KEXT_OVERRIDE;
+                                        UInt8 offset, UInt32 data ) override;
+    virtual UInt16 configRead16( IOPCIAddressSpace space, UInt8 offset ) override;
     virtual void configWrite16( IOPCIAddressSpace space,
-                                        UInt8 offset, UInt16 data ) APPLE_KEXT_OVERRIDE;
-    virtual UInt8 configRead8( IOPCIAddressSpace space, UInt8 offset ) APPLE_KEXT_OVERRIDE;
+                                        UInt8 offset, UInt16 data ) override;
+    virtual UInt8 configRead8( IOPCIAddressSpace space, UInt8 offset ) override;
     virtual void configWrite8( IOPCIAddressSpace space,
-                                        UInt8 offset, UInt8 data ) APPLE_KEXT_OVERRIDE;
+                                        UInt8 offset, UInt8 data ) override;
 
     virtual IOReturn setDeviceASPMState(IOPCIDevice * device,
-                                IOService * client, IOOptionBits state) APPLE_KEXT_OVERRIDE;
+                                IOService * client, IOOptionBits state) override;
 
-#if __MAC_OS_X_VERSION_MIN_REQUIRED >= __MAC_10_7
-    virtual IOReturn checkLink(uint32_t options = 0) APPLE_KEXT_OVERRIDE;
-#endif
+    virtual IOReturn checkLink(uint32_t options = 0) override;
 
-#if __MAC_OS_X_VERSION_MIN_REQUIRED >= __MAC_10_10
-    virtual IOReturn enableLTR(IOPCIDevice * device, bool enable) APPLE_KEXT_OVERRIDE;
+    virtual IOReturn enableLTR(IOPCIDevice * device, bool enable) override;
 
     virtual IOPCIEventSource * createEventSource(IOPCIDevice * device,
-			OSObject * owner, IOPCIEventSource::Action action, uint32_t options) APPLE_KEXT_OVERRIDE;
-#endif
+                                OSObject * owner, IOPCIEventSource::Action action, uint32_t options) override;
+
+    virtual IOReturn setLinkSpeed(tIOPCILinkSpeed linkSpeed, bool retrain) override;
+
+    virtual IOReturn getLinkSpeed(tIOPCILinkSpeed *linkSpeed) override;
+
+protected:
+    OSMetaClassDeclareReservedUsed(IOPCI2PCIBridge, 0);
+	virtual IOReturn busProbe(IOPCIDevice *bridgeDevice, uint32_t options) override;
 
     // Unused Padding
-    OSMetaClassDeclareReservedUnused(IOPCI2PCIBridge,  0);
     OSMetaClassDeclareReservedUnused(IOPCI2PCIBridge,  1);
     OSMetaClassDeclareReservedUnused(IOPCI2PCIBridge,  2);
     OSMetaClassDeclareReservedUnused(IOPCI2PCIBridge,  3);
@@ -469,42 +625,37 @@ public:
     OSMetaClassDeclareReservedUnused(IOPCI2PCIBridge,  7);
     OSMetaClassDeclareReservedUnused(IOPCI2PCIBridge,  8);
 
-protected:
     void allocateBridgeInterrupts(IOService * provider);
-	void startBridgeInterrupts(IOService * provider);
-	void enableBridgeInterrupts(void);
-	void disableBridgeInterrupts(void);
+    void startBridgeInterrupts(IOService * provider);
+    void enableBridgeInterrupts(void);
+    void disableBridgeInterrupts(void);
 
 private:
-    IOReturn setTunnelL1Enable(IOPCIDevice * device, IOService * client,
-    									bool l1Enable);
+    IOReturn setTunnelL1Enable(IOPCIDevice * device, IOService * client, bool l1Enable);
 
 public:
-	void startBootDefer(IOService * provider);
+    void startBootDefer(IOService * provider);
 
-    bool filterInterrupt( IOFilterInterruptEventSource * source);
-                            
     void handleInterrupt( IOInterruptEventSource * source,
                              int                      count );
-	void timerProbe(IOTimerEventSource * es);
+    void timerProbe(IOTimerEventSource * es);
+
+private:
+    void attnButtonTimer(IOTimerEventSource * es);
+    IOReturn attnButtonHandlerFinish(thread_call_t threadCall);
+    void dllscEventTimer(IOTimerEventSource * es);
+	void constructIOPCIEvent(IOPCIDevice *device, bool correctable, IOPCIEvent *newEvent, uint32_t *status, uint32_t *mask, uint32_t *severity);
+	void enqueueIOPCIEvent(IOPCIDevice *device, uint32_t status, uint32_t severity, bool correctable, IOPCIEvent *newEvent, bool synchronous);
+
+public:
+	void handleAEREvent(bool synchronous);
+
+private:
+	IOReturn setPowerStateGated(unsigned long *_powerState,
+								IOService *whatDevice);
 };
+__exported_pop
 
 #define kIOPCI2PCIBridgeName	"IOPP"
-
-#if __MAC_OS_X_VERSION_MIN_REQUIRED >= __MAC_12_0
-class IOPCIHostBridge : public IOPCIBridge
-{
-    OSDeclareDefaultStructors(IOPCIHostBridge);
-public:
-    virtual void free(void) APPLE_KEXT_OVERRIDE;
-
-    virtual IOService *probe(IOService * provider, SInt32 *score) APPLE_KEXT_OVERRIDE;
-    virtual bool configure(IOService * provider) APPLE_KEXT_OVERRIDE;
-
-    // Host bridge data is shared, when bridges have shared resources, i.e. PCIe config space (legacy systems).
-    // They must be unique, if bridge has no resources to share (Apple Silicone).
-    IOService *bridgeData;
-};
-#endif
 
 #endif /* ! _IOKIT_IOPCIBRIDGE_H */

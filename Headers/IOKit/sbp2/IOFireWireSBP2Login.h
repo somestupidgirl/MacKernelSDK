@@ -239,7 +239,7 @@ typedef void (*FWSBP2NotifyCallback)(void * refCon, FWSBP2NotifyParamsPtr params
     and deliver reconnectFailed and reconnectComplete through the message routine as well.
 */
 
-class IOFireWireSBP2Login : public OSObject
+class __exported IOFireWireSBP2Login : public OSObject
 {
     OSDeclareDefaultStructors( IOFireWireSBP2Login )
 
@@ -397,42 +397,50 @@ protected:
     
     // resources
     
-    FWSBP2LoginORB			fLoginORB;
+    FWSBP2LoginORB *		fLoginORB;
+    uint8_t					fLoginORBPadding[sizeof(FWSBP2LoginORB) - sizeof(FWSBP2LoginORB *)];
     IOFWAddressSpace *		fLoginORBAddressSpace;
-    FWAddress				fLoginORBAddress;
+    
+    						// Note: This was changed from FWAddress to FWAddress * (ie is now a pointer)
+    						// FWAddress is 64 bits so this should not change the size of this vtable and 
+    						// should be binary compatible
+    FWAddress *				fLoginORBAddress;
 
-    FWSBP2LoginResponse		fLoginResponse;
+    FWSBP2LoginResponse *	fLoginResponse;
+	uint8_t					fLoginResponsePadding[sizeof(FWSBP2LoginResponse) - sizeof(FWSBP2LoginResponse *)];
     IOFWAddressSpace *		fLoginResponseAddressSpace;
     FWAddress				fLoginResponseAddress;
 
-    FWSBP2ReconnectORB		fReconnectORB;
+    FWSBP2ReconnectORB *	fReconnectORB;
+	uint8_t					fReconnectORBPadding[sizeof(FWSBP2ReconnectORB) - sizeof(FWSBP2ReconnectORB *)];
     IOFWAddressSpace *		fReconnectORBAddressSpace;
-    FWAddress				fReconnectORBAddress;
+    FWAddress *				fReconnectORBAddress;
     
     FWSBP2StatusBlock		fStatusBlock;
     IOFWAddressSpace *		fStatusBlockAddressSpace;
-    FWAddress				fStatusBlockAddress;
+    FWAddress *				fStatusBlockAddress;
 
     FWSBP2StatusBlock		fReconnectStatusBlock;
     IOFWAddressSpace *		fReconnectStatusBlockAddressSpace;
-    FWAddress				fReconnectStatusBlockAddress;
+    FWAddress				* fReconnectStatusBlockAddress;
 
-    FWSBP2LogoutORB			fLogoutORB;
+    FWSBP2LogoutORB	*		fLogoutORB;
+	uint8_t					fLogoutORBPadding[sizeof(FWSBP2LogoutORB) - sizeof(FWSBP2LogoutORB *)];
     IOFWAddressSpace *		fLogoutORBAddressSpace;
-    FWAddress				fLogoutORBAddress;
+    FWAddress *				fLogoutORBAddress;
     bool					fLogoutPending;
 	
     IOFWWriteCommand *		fLoginWriteCommand;
-    IOMemoryDescriptor *	fLoginWriteCommandMemory;
+    IOBufferMemoryDescriptor *	fLoginWriteCommandMemory;
     bool					fLoginWriteInProgress;
      
     IOFWWriteCommand *		fReconnectWriteCommand;
-    IOMemoryDescriptor *	fReconnectWriteCommandMemory;
+    IOBufferMemoryDescriptor *	fReconnectWriteCommandMemory;
     bool					fReconnectWriteInProgress;
     bool					fReconnectWriteInterrupted;
     
     IOFWWriteCommand *		fLogoutWriteCommand;
-    IOMemoryDescriptor *	fLogoutWriteCommandMemory;
+    IOBufferMemoryDescriptor *	fLogoutWriteCommandMemory;
     bool					fLogoutWriteInProgress;
     
     IOFWCommand *			fLoginTimeoutCommand;
@@ -445,8 +453,8 @@ protected:
     bool					fLogoutTimeoutTimerSet;
 
     FWAddress 				fFetchAgentAddress;
-    IOMemoryDescriptor *	fFetchAgentWriteCommandMemory;
-    FWAddress 				fLastORBAddress;
+    IOBufferMemoryDescriptor *	fFetchAgentWriteCommandMemory;
+    FWAddress *				fLastORBAddress;
     IOFireWireSBP2ORB *		fLastORB;
     IOFWWriteCommand *		fFetchAgentWriteCommand;
     bool					fFetchAgentWriteCommandInUse;
@@ -482,7 +490,7 @@ protected:
 	// init / destroy
     virtual IOReturn getUnitInformation( void );
     virtual IOReturn allocateResources( void );
-    virtual void free( void );
+    virtual void free( void ) APPLE_KEXT_OVERRIDE;
         	
 	// orb add / remove
 	virtual IOReturn addORB( IOFireWireSBP2ORB * orb );
@@ -1019,7 +1027,7 @@ public:
         @discussion See OSObject.h for more information.  When retainCount == when then call free(). 
     */
     
-    virtual void release() const;
+    virtual void release() const APPLE_KEXT_OVERRIDE;
 	
 	/*! 
         @function setLoginRetryCountAndDelayTime

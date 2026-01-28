@@ -1,6 +1,6 @@
-/* iig(DriverKit-73.140.1) generated from IOUSBHostPipe.iig */
+/* iig(DriverKit-400.0.2) generated from IOUSBHostPipe.iig */
 
-/* IOUSBHostPipe.iig:1-95 */
+/* IOUSBHostPipe.iig:1-100 */
 /*
  * Copyright (c) 2018-2019 Apple Inc. All rights reserved.
  *
@@ -32,7 +32,12 @@
 #ifndef _IOKIT_IOUSBHOSTPIPE_H
 #define _IOKIT_IOUSBHOSTPIPE_H
 
+#include <TargetConditionals.h>
+#if TARGET_OS_DRIVERKIT
 #include <USBDriverKit/AppleUSBDefinitions.h>
+#else
+#include <IOKit/usb/AppleUSBDefinitions.h>
+#endif
 #include <DriverKit/OSAction.h>  /* .iig include */
 #include <DriverKit/IOMemoryDescriptor.h>  /* .iig include */
 
@@ -96,7 +101,7 @@ typedef struct IOUSBIsochronousFrame IOUSBIsochronousFrame;
  */
 enum{ kIOUSBHostPipeBundlingMax = 16 };
 
-/* source class IOUSBHostPipe IOUSBHostPipe.iig:96-332 */
+/* source class IOUSBHostPipe IOUSBHostPipe.iig:101-336 */
 
 #if __DOCUMENTATION__
 #define KERNEL IIG_KERNEL
@@ -237,7 +242,6 @@ public:
      * @brief       Type definition for asynchronous completion routines.
      * @param       action Pointer to the OSAction object of the async request
      * @param       status Result of the operation
-     * @param       actualByteCount Byte could of the completed data phase.
      * @return      void
      */
     virtual void
@@ -337,7 +341,7 @@ public:
 #undef KERNEL
 #else /* __DOCUMENTATION__ */
 
-/* generated class IOUSBHostPipe IOUSBHostPipe.iig:96-332 */
+/* generated class IOUSBHostPipe IOUSBHostPipe.iig:101-336 */
 
 #define IOUSBHostPipe_GetSpeed_ID            0xe1fe37db83c583acULL
 #define IOUSBHostPipe_GetDeviceAddress_ID            0x87ac5eade26f9ccaULL
@@ -621,6 +625,12 @@ public:\
     static kern_return_t\
     CompleteAsyncIO_Invoke(const IORPC rpc,\
         OSMetaClassBase * target,\
+        CompleteAsyncIO_Handler func,\
+        const OSMetaClass * targetActionClass);\
+\
+    static kern_return_t\
+    CompleteAsyncIO_Invoke(const IORPC rpc,\
+        OSMetaClassBase * target,\
         CompleteAsyncIO_Handler func);\
 \
     typedef kern_return_t (*AsyncIO_Handler)(OSMetaClassBase * target, IOUSBHostPipe_AsyncIO_Args);\
@@ -636,6 +646,12 @@ public:\
         IO_Handler func);\
 \
     typedef void (*CompleteAsyncIsochIO_Handler)(OSMetaClassBase * target, IOUSBHostPipe_CompleteAsyncIsochIO_Args);\
+    static kern_return_t\
+    CompleteAsyncIsochIO_Invoke(const IORPC rpc,\
+        OSMetaClassBase * target,\
+        CompleteAsyncIsochIO_Handler func,\
+        const OSMetaClass * targetActionClass);\
+\
     static kern_return_t\
     CompleteAsyncIsochIO_Invoke(const IORPC rpc,\
         OSMetaClassBase * target,\
@@ -666,6 +682,12 @@ public:\
         AsyncIOBundled_Handler func);\
 \
     typedef void (*CompleteAsyncIOBundled_Handler)(OSMetaClassBase * target, IOUSBHostPipe_CompleteAsyncIOBundled_Args);\
+    static kern_return_t\
+    CompleteAsyncIOBundled_Invoke(const IORPC rpc,\
+        OSMetaClassBase * target,\
+        CompleteAsyncIOBundled_Handler func,\
+        const OSMetaClass * targetActionClass);\
+\
     static kern_return_t\
     CompleteAsyncIOBundled_Invoke(const IORPC rpc,\
         OSMetaClassBase * target,\
@@ -746,7 +768,7 @@ public:
 
 #if !KERNEL
 
-class IOUSBHostPipeInterface : public OSInterface
+class  IOUSBHostPipeInterface : public OSInterface
 {
 public:
 };
@@ -762,12 +784,21 @@ class IOUSBHostPipe : public OSObject, public IOUSBHostPipeInterface
 
 #if !KERNEL
 public:
+#ifdef IOUSBHostPipe_DECLARE_IVARS
+IOUSBHostPipe_DECLARE_IVARS
+#else /* IOUSBHostPipe_DECLARE_IVARS */
     union
     {
         IOUSBHostPipe_IVars * ivars;
         IOUSBHostPipe_LocalIVars * lvars;
     };
+#endif /* IOUSBHostPipe_DECLARE_IVARS */
 #endif /* !KERNEL */
+
+#if !KERNEL
+    static OSMetaClass *
+    sGetMetaClass() { return gIOUSBHostPipeMetaClass; };
+#endif /* KERNEL */
 
     using super = OSObject;
 
@@ -782,7 +813,7 @@ public:
 
 #endif /* !__DOCUMENTATION__ */
 
-/* IOUSBHostPipe.iig:334- */
+/* IOUSBHostPipe.iig:338- */
 
 #endif /* ! _IOKIT_IOUSBHOSTPIPE_H */
 

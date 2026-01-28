@@ -75,8 +75,15 @@ class IOHIDKeyboardDevice;
 class IOHIDPointingDevice;
 class IOHIDEvent;
 class IOFixedPoint64;
+struct _evScreen;
 
+typedef volatile _evScreen EVScreen;
+
+#if defined(KERNEL) && !defined(KERNEL_PRIVATE)
+class __deprecated_msg("Use DriverKit") IOHIDSystem : public IOService
+#else
 class IOHIDSystem : public IOService
+#endif
 {
 	OSDeclareDefaultStructors(IOHIDSystem);
 
@@ -86,7 +93,6 @@ class IOHIDSystem : public IOService
 
 private:
 	IOHIDWorkLoop           *workLoop;
-	IOTimerEventSource      *periodicES;
     IOInterruptEventSource  *keyboardEQES;
     IOCommandGate           *cmdGate;
     IONotifier              *publishNotify;
@@ -105,8 +111,7 @@ private:
                         // FIXME: why is this ivar lleqSize an ivar? {Dan]
 
 	// Screens list
-	vm_size_t           evScreenSize;	// Byte size of evScreen array
-	void                *evScreen;	// array of screens known to driver
+	EVScreen * evScreen;	// array of screens known to driver
 	int             screens;	// running total of allocated screens
 	UInt32          cursorScreens;	// bit mask of screens with cursor present
     UInt32          cursorPinScreen;// a screen to pin against
@@ -126,8 +131,8 @@ private:
 //	int	clickState;	// Current click state
 
 	bool evOpenCalled;	// Has the driver been opened?
+    int  evOpenedByPID;
 	bool evInitialized;	// Has the first-open-only initialization run?
-    bool evStateChanging;   // Is the event system state changing.
 	bool eventsOpen;	// Boolean: has evmmap been called yet?
 	bool cursorStarted;	// periodic events running?
 	bool cursorEnabled;	// cursor positioning ok?
@@ -167,14 +172,8 @@ private:
 
     } _diags;
 
-    IOService       *displayManager;	// points to display manager
-    IOPMPowerFlags	displayState;
-
-
-    IOService *	rootDomain;
-    AbsoluteTime    displayStateChangeDeadline;
-    AbsoluteTime    displaySleepWakeupDeadline;
-    UInt32          powerState;
+    IOPMrootDomain *    rootDomain;
+    UInt32              powerState;
 
     OSDictionary *  savedParameters;	// keep user settings
 
@@ -195,7 +194,6 @@ private:
 private:
 
 
-  virtual IOReturn powerStateDidChangeTo( IOPMPowerFlags, unsigned long, IOService * ) APPLE_KEXT_OVERRIDE;
   static IOReturn powerStateHandler( void *target, void *refCon,
             UInt32 messageType, IOService *service, void *messageArgument, vm_size_t argSize );
   void updatePowerState(UInt32 messageType);
@@ -517,6 +515,7 @@ void updateEventFlags(unsigned flags, OSObject * sender);
 
 static	IOReturn	doEvClose (IOHIDSystem *self);
         IOReturn	evCloseGated (void);
+        IOReturn    evOpenGated(void);
 
 static	IOReturn	doUnregisterScreen (IOHIDSystem *self, void * arg0);
         IOReturn	unregisterScreenGated (int index);
@@ -598,7 +597,7 @@ static	IOReturn	doExtSetStateForSelector (IOHIDSystem *self, void *p1, void *p2)
 
 public:
     virtual UInt32 eventFlags();
-    virtual void   sleepDisplayTickle();
+    virtual void   sleepDisplayTickle(IOService * requester);
 
     virtual void dispatchEvent(IOHIDEvent *event, IOOptionBits options=0);
 

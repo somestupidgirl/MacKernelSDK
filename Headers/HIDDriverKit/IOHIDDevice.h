@@ -1,4 +1,4 @@
-/* iig(DriverKit-73.100.4) generated from IOHIDDevice.iig */
+/* iig(DriverKit-400.0.2) generated from IOHIDDevice.iig */
 
 /* IOHIDDevice.iig:1-44 */
 /*
@@ -45,7 +45,7 @@
 
 class IOMemoryDescriptor;
 
-/* source class IOHIDDevice IOHIDDevice.iig:45-135 */
+/* source class IOHIDDevice IOHIDDevice.iig:45-131 */
 
 #if __DOCUMENTATION__
 #define KERNEL IIG_KERNEL
@@ -69,14 +69,13 @@ public:
                                        IOMemoryDescriptor        *report,
                                        uint32_t                  reportLength,
                                        IOHIDReportType           reportType = kIOHIDReportTypeInput,
-                                       IOOptionBits              options    = 0) LOCALONLY;
+                                       IOOptionBits              options    = 0) LOCALONLY __attribute__((availability(driverkit, introduced=19.0)));
 
 
     
     /*!
      * @function getReport
      * @abstract Get a report from the HID device.
-     * @discussion A completion parameter may be added in the future.
      * @param report A memory descriptor that describes the memory to store
      * the report read from the HID device.
      * @param reportType The report type.
@@ -84,8 +83,7 @@ public:
      * other 24 bits are options to specify the request.
      * @param completionTimeout Specifies an amount of time (in ms) after which
      * the command will be aborted if the entire command has not been completed.
-     * @param action Action to call CompleteReport when request completes. If omitted then
-     * getReport() executes synchronously, blocking until the request is complete.
+     * @param action OSAction to call CompleteReport when request completes.
      * @result kIOReturnSuccess on success, or an error return otherwise.
      */
     
@@ -93,13 +91,12 @@ public:
                                     IOHIDReportType         reportType,
                                     IOOptionBits            options,
                                     uint32_t                completionTimeout,
-                                    OSAction                * action) LOCALONLY;
+                                    OSAction                * action) LOCALONLY __attribute__((availability(driverkit, introduced=19.0)));
     
     
     /*!
      * @function setReport
      * @abstract Send a report to the HID device.
-     * @discussion A completion parameter may be added in the future.
      * @param report A memory descriptor that describes the report to send
      * to the HID device.
      * @param reportType The report type.
@@ -107,8 +104,7 @@ public:
      * other 24 bits are options to specify the request.
      * @param completionTimeout Specifies an amount of time (in ms) after which
      * the command will be aborted if the entire command has not been completed.
-     * @param action Action to call CompleteReport when request completes. If omitted then
-     * setReport() executes synchronously, blocking until the request is complete.
+     * @param action OSAction to call CompleteReport when request completes.
      * @result kIOReturnSuccess on success, or an error return otherwise.
      */
     
@@ -116,7 +112,7 @@ public:
                                     IOHIDReportType         reportType,
                                     IOOptionBits            options,
                                     uint32_t                completionTimeout,
-                                    OSAction                * action) LOCALONLY;
+                                    OSAction                * action) LOCALONLY __attribute__((availability(driverkit, introduced=19.0)));
 
     
 protected:
@@ -132,11 +128,11 @@ protected:
 
     virtual void  CompleteReport (OSAction            * action TARGET,
                                   IOReturn            status,
-                                  uint32_t            actualByteCount) LOCAL = 0;
+                                  uint32_t            actualByteCount) LOCAL __attribute__((availability(driverkit, introduced=19.0))) = 0;
 
     
 
-    virtual void setProperty (OSObject * key, OSObject * value) LOCALONLY;
+    virtual void setProperty (OSObject * key, OSObject * value) LOCALONLY __attribute__((availability(driverkit, introduced=19.0)));
     
 
 public:
@@ -146,7 +142,7 @@ public:
 #undef KERNEL
 #else /* __DOCUMENTATION__ */
 
-/* generated class IOHIDDevice IOHIDDevice.iig:45-135 */
+/* generated class IOHIDDevice IOHIDDevice.iig:45-131 */
 
 #define IOHIDDevice__Start_ID            0xd844e4e02f7103bbULL
 #define IOHIDDevice__CompleteReport_ID            0xdc4ef5129e3a9d08ULL
@@ -219,8 +215,8 @@ public:\
         uint64_t timestamp,\
         IOMemoryDescriptor * report,\
         uint32_t reportLength,\
-        IOHIDReportType reportType,\
-        IOOptionBits options,\
+        IOHIDReportType reportType = kIOHIDReportTypeInput,\
+        IOOptionBits options = 0,\
         OSDispatchMethod supermethod = NULL);\
 \
     void\
@@ -233,7 +229,7 @@ public:\
         OSAction * action,\
         IOReturn status,\
         uint32_t actualByteCount,\
-        OSDispatchMethod supermethod = NULL);\
+        OSDispatchMethod supermethod = NULL) __attribute__((availability(driverkit,introduced=19.0)));\
 \
 \
 protected:\
@@ -277,6 +273,12 @@ public:\
     static kern_return_t\
     CompleteReport_Invoke(const IORPC rpc,\
         OSMetaClassBase * target,\
+        CompleteReport_Handler func,\
+        const OSMetaClass * targetActionClass);\
+\
+    static kern_return_t\
+    CompleteReport_Invoke(const IORPC rpc,\
+        OSMetaClassBase * target,\
         CompleteReport_Handler func);\
 \
 
@@ -306,8 +308,8 @@ public:\
         uint64_t timestamp,\
         IOMemoryDescriptor * report,\
         uint32_t reportLength,\
-        IOHIDReportType reportType,\
-        IOOptionBits options) APPLE_KEXT_OVERRIDE;\
+        IOHIDReportType reportType = kIOHIDReportTypeInput,\
+        IOOptionBits options = 0) APPLE_KEXT_OVERRIDE __attribute__((availability(driverkit,introduced=19.0)));\
 \
     virtual kern_return_t\
     getReport(\
@@ -315,7 +317,7 @@ public:\
         IOHIDReportType reportType,\
         IOOptionBits options,\
         uint32_t completionTimeout,\
-        OSAction * action) APPLE_KEXT_OVERRIDE;\
+        OSAction * action) APPLE_KEXT_OVERRIDE __attribute__((availability(driverkit,introduced=19.0)));\
 \
     virtual kern_return_t\
     setReport(\
@@ -323,12 +325,12 @@ public:\
         IOHIDReportType reportType,\
         IOOptionBits options,\
         uint32_t completionTimeout,\
-        OSAction * action) APPLE_KEXT_OVERRIDE;\
+        OSAction * action) APPLE_KEXT_OVERRIDE __attribute__((availability(driverkit,introduced=19.0)));\
 \
     virtual void\
     setProperty(\
         OSObject * key,\
-        OSObject * value) APPLE_KEXT_OVERRIDE;\
+        OSObject * value) APPLE_KEXT_OVERRIDE __attribute__((availability(driverkit,introduced=19.0)));\
 \
 
 
@@ -350,7 +352,7 @@ public:
 
 #if !KERNEL
 
-class IOHIDDeviceInterface : public OSInterface
+class  IOHIDDeviceInterface : public OSInterface
 {
 public:
     virtual kern_return_t
@@ -358,25 +360,50 @@ public:
         IOMemoryDescriptor * report,
         uint32_t reportLength,
         IOHIDReportType reportType,
-        IOOptionBits options) = 0;
+        IOOptionBits options) __attribute__((availability(driverkit,introduced=19.0))) = 0;
 
     virtual kern_return_t
     getReport(IOMemoryDescriptor * report,
         IOHIDReportType reportType,
         IOOptionBits options,
         uint32_t completionTimeout,
-        OSAction * action) = 0;
+        OSAction * action) __attribute__((availability(driverkit,introduced=19.0))) = 0;
 
     virtual kern_return_t
     setReport(IOMemoryDescriptor * report,
         IOHIDReportType reportType,
         IOOptionBits options,
         uint32_t completionTimeout,
-        OSAction * action) = 0;
+        OSAction * action) __attribute__((availability(driverkit,introduced=19.0))) = 0;
 
     virtual void
     setProperty(OSObject * key,
-        OSObject * value) = 0;
+        OSObject * value) __attribute__((availability(driverkit,introduced=19.0))) = 0;
+
+    kern_return_t
+    handleReport_Call(uint64_t timestamp,
+        IOMemoryDescriptor * report,
+        uint32_t reportLength,
+        IOHIDReportType reportType,
+        IOOptionBits options) __attribute__((availability(driverkit,introduced=19.0)))  { return handleReport(timestamp, report, reportLength, reportType, options); };\
+
+    kern_return_t
+    getReport_Call(IOMemoryDescriptor * report,
+        IOHIDReportType reportType,
+        IOOptionBits options,
+        uint32_t completionTimeout,
+        OSAction * action) __attribute__((availability(driverkit,introduced=19.0)))  { return getReport(report, reportType, options, completionTimeout, action); };\
+
+    kern_return_t
+    setReport_Call(IOMemoryDescriptor * report,
+        IOHIDReportType reportType,
+        IOOptionBits options,
+        uint32_t completionTimeout,
+        OSAction * action) __attribute__((availability(driverkit,introduced=19.0)))  { return setReport(report, reportType, options, completionTimeout, action); };\
+
+    void
+    setProperty_Call(OSObject * key,
+        OSObject * value) __attribute__((availability(driverkit,introduced=19.0)))  { return setProperty(key, value); };\
 
 };
 
@@ -391,12 +418,21 @@ class IOHIDDevice : public IOService, public IOHIDDeviceInterface
 
 #if !KERNEL
 public:
+#ifdef IOHIDDevice_DECLARE_IVARS
+IOHIDDevice_DECLARE_IVARS
+#else /* IOHIDDevice_DECLARE_IVARS */
     union
     {
         IOHIDDevice_IVars * ivars;
         IOHIDDevice_LocalIVars * lvars;
     };
+#endif /* IOHIDDevice_DECLARE_IVARS */
 #endif /* !KERNEL */
+
+#if !KERNEL
+    static OSMetaClass *
+    sGetMetaClass() { return gIOHIDDeviceMetaClass; };
+#endif /* KERNEL */
 
     using super = IOService;
 
@@ -409,10 +445,103 @@ public:
 #endif /* !KERNEL */
 
 
+#define OSAction_IOHIDDevice__CompleteReport_Methods \
+\
+public:\
+\
+    virtual kern_return_t\
+    Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;\
+\
+    static kern_return_t\
+    _Dispatch(OSAction_IOHIDDevice__CompleteReport * self, const IORPC rpc);\
+\
+\
+protected:\
+    /* _Impl methods */\
+\
+\
+public:\
+    /* _Invoke methods */\
+\
+
+
+#define OSAction_IOHIDDevice__CompleteReport_KernelMethods \
+\
+protected:\
+    /* _Impl methods */\
+\
+
+
+#define OSAction_IOHIDDevice__CompleteReport_VirtualMethods \
+\
+public:\
+\
+
+
+#if !KERNEL
+
+extern OSMetaClass          * gOSAction_IOHIDDevice__CompleteReportMetaClass;
+extern const OSClassLoadInformation OSAction_IOHIDDevice__CompleteReport_Class;
+
+class OSAction_IOHIDDevice__CompleteReportMetaClass : public OSMetaClass
+{
+public:
+    virtual kern_return_t
+    New(OSObject * instance) override;
+    virtual kern_return_t
+    Dispatch(const IORPC rpc) override;
+};
+
+#endif /* !KERNEL */
+
+class  __attribute__((availability(driverkit,introduced=20,message="Type-safe OSAction factory methods are available in DriverKit 20 and newer"))) OSAction_IOHIDDevice__CompleteReportInterface : public OSInterface
+{
+public:
+};
+
+struct OSAction_IOHIDDevice__CompleteReport_IVars;
+struct OSAction_IOHIDDevice__CompleteReport_LocalIVars;
+
+class __attribute__((availability(driverkit,introduced=20,message="Type-safe OSAction factory methods are available in DriverKit 20 and newer"))) OSAction_IOHIDDevice__CompleteReport : public OSAction, public OSAction_IOHIDDevice__CompleteReportInterface
+{
+#if KERNEL
+    OSDeclareDefaultStructorsWithDispatch(OSAction_IOHIDDevice__CompleteReport);
+#endif /* KERNEL */
+
+#if !KERNEL
+    friend class OSAction_IOHIDDevice__CompleteReportMetaClass;
+#endif /* !KERNEL */
+
+public:
+#ifdef OSAction_IOHIDDevice__CompleteReport_DECLARE_IVARS
+OSAction_IOHIDDevice__CompleteReport_DECLARE_IVARS
+#else /* OSAction_IOHIDDevice__CompleteReport_DECLARE_IVARS */
+    union
+    {
+        OSAction_IOHIDDevice__CompleteReport_IVars * ivars;
+        OSAction_IOHIDDevice__CompleteReport_LocalIVars * lvars;
+    };
+#endif /* OSAction_IOHIDDevice__CompleteReport_DECLARE_IVARS */
+#if !KERNEL
+    static OSMetaClass *
+    sGetMetaClass() { return gOSAction_IOHIDDevice__CompleteReportMetaClass; };
+    virtual const OSMetaClass *
+    getMetaClass() const APPLE_KEXT_OVERRIDE { return gOSAction_IOHIDDevice__CompleteReportMetaClass; };
+#endif /* KERNEL */
+
+    using super = OSAction;
+
+#if !KERNEL
+    OSAction_IOHIDDevice__CompleteReport_Methods
+#endif /* !KERNEL */
+
+    OSAction_IOHIDDevice__CompleteReport_VirtualMethods
+};
+
 #endif /* !__DOCUMENTATION__ */
 
 
-/* IOHIDDevice.iig:192- */
+/* IOHIDDevice.iig:188- */
 
 
 #endif /* ! _HIDDRIVERKIT_IOHIDDEVICE_H */

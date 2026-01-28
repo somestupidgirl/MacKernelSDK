@@ -32,7 +32,6 @@
 
 #include <IOKit/IORPC.h>
 
-#define kIOUserClassKey        "IOUserClass"
 #define kIOUserServerClassKey  "IOUserServer"
 #define kIOUserServerNameKey   "IOUserServerName"
 #define kIOUserServerTagKey    "IOUserServerTag"
@@ -54,8 +53,6 @@ enum{
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
-class OSObject;
-
 #define OSObject_Instantiate_ID       0x0000000100000001ULL
 
 enum {
@@ -68,14 +65,16 @@ struct OSObject_Instantiate_Msg_Content {
 	OSObjectRef  __object;
 };
 
+#pragma pack(push, 4)
 struct OSObject_Instantiate_Rpl_Content {
 	IORPCMessage  __hdr;
 	kern_return_t __result;
 	uint32_t      __pad;
 	uint64_t      flags;
-	char          classname[64];
+	char          classname[128];
 	uint64_t      methods[0];
 };
+#pragma pack(pop)
 
 #pragma pack(4)
 struct OSObject_Instantiate_Msg {

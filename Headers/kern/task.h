@@ -92,6 +92,7 @@
 #define _KERN_TASK_H_
 
 #include <kern/kern_types.h>
+#include <kern/task_ref.h>
 #include <mach/mach_types.h>
 #include <sys/cdefs.h>
 
@@ -99,9 +100,8 @@
 
 __BEGIN_DECLS
 
-extern task_t   current_task(void);
+extern task_t   current_task(void) __pure2;
 
-extern void             task_reference(task_t   task);
 extern bool task_is_driver(task_t task);
 
 #define TF_NONE                 0
@@ -109,10 +109,12 @@ extern bool task_is_driver(task_t task);
 #define TWF_NONE                 0
 #define TRW_LRETURNWAIT          0x01           /* task is waiting for fork/posix_spawn/exec to complete */
 #define TRW_LRETURNWAITER        0x02           /* task is waiting for TRW_LRETURNWAIT to get cleared */
+#define TRW_LEXEC_COMPLETE       0x04           /* thread should call exec complete */
 
 /* task clear return wait flags */
 #define TCRW_CLEAR_INITIAL_WAIT   0x1
 #define TCRW_CLEAR_FINAL_WAIT     0x2
+#define TCRW_CLEAR_EXEC_COMPLETE  0x4
 #define TCRW_CLEAR_ALL_WAIT       (TCRW_CLEAR_INITIAL_WAIT | TCRW_CLEAR_FINAL_WAIT)
 
 
@@ -127,29 +129,65 @@ __BEGIN_DECLS
 
 
 
-
 extern task_t   kernel_task;
 
-extern void             task_deallocate(
-	task_t          task);
-
-extern void             task_name_deallocate(
+extern void             task_name_deallocate_mig(
 	task_name_t             task_name);
 
-extern void             task_inspect_deallocate(
+extern void             task_policy_set_deallocate_mig(
+	task_policy_set_t       task_policy_set);
+
+extern void             task_policy_get_deallocate_mig(
+	task_policy_get_t       task_policy_get);
+
+extern void             task_inspect_deallocate_mig(
 	task_inspect_t          task_inspect);
+
+extern void             task_read_deallocate_mig(
+	task_read_t          task_read);
 
 extern void             task_suspension_token_deallocate(
 	task_suspension_token_t token);
 
 extern boolean_t task_self_region_footprint(void);
 extern void task_self_region_footprint_set(boolean_t newval);
+
+/* VM_REGION_INFO_FLAGS defined in vm_region.h */
+extern int task_self_region_info_flags(void);
+extern kern_return_t task_self_region_info_flags_set(int newval);
+
 extern void task_ledgers_footprint(ledger_t ledger,
     ledger_amount_t *ledger_resident,
     ledger_amount_t *ledger_compressed);
 extern void task_set_memory_ownership_transfer(
 	task_t task,
 	boolean_t value);
+
+#if DEVELOPMENT || DEBUG
+extern void task_set_no_footprint_for_debug(
+	task_t task,
+	boolean_t value);
+extern int task_get_no_footprint_for_debug(
+	task_t task);
+#endif /* DEVELOPMENT || DEBUG */
+
+
+
+#if CONFIG_ROSETTA
+extern bool task_is_translated(task_t task);
+#endif
+
+#if HAS_MTE_EMULATION_SHIMS
+/* These need full functions so they are callable in bsd/ */
+extern bool task_has_mte_emulation(task_t task);
+extern void task_set_has_mte_emulation(task_t task);
+#endif /* HAS_MTE_EMULATION_SHIMS */
+
+#if CONFIG_X86_64_COMPAT
+extern bool task_is_x86_64_compat(task_t task);
+#endif
+
+
 
 __END_DECLS
 

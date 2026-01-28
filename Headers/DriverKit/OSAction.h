@@ -1,6 +1,6 @@
-/* iig(DriverKit-73.140.1) generated from OSAction.iig */
+/* iig(DriverKit-400.0.2) generated from OSAction.iig */
 
-/* OSAction.iig:1-37 */
+/* OSAction.iig:1-38 */
 /*
  * Copyright (c) 2019-2019 Apple Inc. All rights reserved.
  *
@@ -37,8 +37,9 @@
 typedef void (^OSActionCancelHandler)(void);
 typedef void (^OSActionAbortedHandler)(void);
 struct OSActionWaitToken;
+class OSString;
 
-/* source class OSAction OSAction.iig:38-160 */
+/* source class OSAction OSAction.iig:39-170 */
 
 #if __DOCUMENTATION__
 #define KERNEL IIG_KERNEL
@@ -90,6 +91,15 @@ public:
 		uint64_t        msgid,
 		size_t          referenceSize,
 		OSAction     ** action) LOCAL;
+
+     static kern_return_t
+     CreateWithTypeName(
+          OSObject      * target,
+          uint64_t        targetmsgid,
+          uint64_t        msgid,
+          size_t          referenceSize,
+          OSString      * typeName,
+          OSAction     ** action) LOCAL;
 #endif
 
 	virtual void
@@ -153,7 +163,7 @@ public:
 					or aborted, or the deadline passed.
      * @param       token Opaque value to be passed from an earlier call to WillWait().
      * @param       options Pass one of the kIOTimerClock* options to specify the timebase for the
-     *              deadline.
+     *              deadline, or zero for no timeout.
      * @param       deadline Pass the time the wait should timeout, or zero for no timeout.
      * @return      kIOReturnSuccess on success. kIOReturnAborted if aborted or canceled.
 					kIOReturnTimeout if the deadline was passed. See IOReturn.h for error codes.
@@ -165,15 +175,16 @@ public:
 		uint64_t deadline) LOCALONLY;
 
 	virtual void
-	Aborted(void) LOCAL;
+	Aborted(void) LOCALHOST;
 };
 
 #undef KERNEL
 #else /* __DOCUMENTATION__ */
 
-/* generated class OSAction OSAction.iig:38-160 */
+/* generated class OSAction OSAction.iig:39-170 */
 
 #define OSAction_Create_ID            0xaa1fc3ce85ce5497ULL
+#define OSAction_CreateWithTypeName_ID            0xa0c5b3ed5a8ea283ULL
 #define OSAction_Aborted_ID            0xbfb95094c657d68fULL
 
 #define OSAction_Create_Args \
@@ -181,6 +192,14 @@ public:
         uint64_t targetmsgid, \
         uint64_t msgid, \
         size_t referenceSize, \
+        OSAction ** action
+
+#define OSAction_CreateWithTypeName_Args \
+        OSObject * target, \
+        uint64_t targetmsgid, \
+        uint64_t msgid, \
+        size_t referenceSize, \
+        OSString * typeName, \
         OSAction ** action
 
 #define OSAction_Aborted_Args \
@@ -202,6 +221,15 @@ public:\
         uint64_t targetmsgid,\
         uint64_t msgid,\
         size_t referenceSize,\
+        OSAction ** action);\
+\
+    static kern_return_t\
+    CreateWithTypeName(\
+        OSObject * target,\
+        uint64_t targetmsgid,\
+        uint64_t msgid,\
+        size_t referenceSize,\
+        OSString * typeName,\
         OSAction ** action);\
 \
     void *\
@@ -241,6 +269,9 @@ protected:\
     static kern_return_t\
     Create_Call(OSAction_Create_Args);\
 \
+    static kern_return_t\
+    CreateWithTypeName_Call(OSAction_CreateWithTypeName_Args);\
+\
     void\
     Aborted_Impl(OSAction_Aborted_Args);\
 \
@@ -252,6 +283,11 @@ public:\
     static kern_return_t\
     Create_Invoke(const IORPC rpc,\
         Create_Handler func);\
+\
+    typedef kern_return_t (*CreateWithTypeName_Handler)(OSAction_CreateWithTypeName_Args);\
+    static kern_return_t\
+    CreateWithTypeName_Invoke(const IORPC rpc,\
+        CreateWithTypeName_Handler func);\
 \
     typedef void (*Aborted_Handler)(OSMetaClassBase * targetOSAction_Aborted_Args);\
     static kern_return_t\
@@ -269,6 +305,9 @@ protected:\
     static kern_return_t\
     Create_Impl(OSAction_Create_Args);\
 \
+    static kern_return_t\
+    CreateWithTypeName_Impl(OSAction_CreateWithTypeName_Args);\
+\
 
 
 #define OSAction_VirtualMethods \
@@ -282,7 +321,7 @@ public:\
 
 
 
-class OSActionInterface : public OSInterface
+class  OSActionInterface : public OSInterface
 {
 public:
 };
@@ -296,11 +335,15 @@ class OSAction : public OSObject, public OSActionInterface
 
 
 public:
+#ifdef OSAction_DECLARE_IVARS
+OSAction_DECLARE_IVARS
+#else /* OSAction_DECLARE_IVARS */
     union
     {
         OSAction_IVars * ivars;
         OSAction_LocalIVars * lvars;
     };
+#endif /* OSAction_DECLARE_IVARS */
 
     using super = OSObject;
 
@@ -310,6 +353,6 @@ public:
 
 #endif /* !__DOCUMENTATION__ */
 
-/* OSAction.iig:162- */
+/* OSAction.iig:172- */
 
 #endif /* ! _IOKIT_OSACTION_H */

@@ -1,6 +1,6 @@
-/* iig(DriverKit-73.140.1) generated from OSObject.iig */
+/* iig(DriverKit-400.0.2) generated from OSObject.iig */
 
-/* OSObject.iig:1-145 */
+/* OSObject.iig:1-258 */
 /*
  * Copyright (c) 2019-2019 Apple Inc. All rights reserved.
  *
@@ -61,6 +61,7 @@
 //#define IIG_IMPLEMENTS(i)		void __implements(i *);
 #define IIG_QUEUENAME(name)		__attribute__((annotate("queuename=" # name)))
 #define IIG_SERIALIZABLE		__attribute__((annotate("serializable")))
+#define IIG_CONCRETE			__attribute__((annotate("concrete")))
 
 #if __IIG
 #define KERNEL					IIG_KERNEL
@@ -110,9 +111,23 @@
 
 #if !__IIG
 typedef OSObject OSContainer;
-#else
+#else /* !__IIG */
 class IIG_SERIALIZABLE OSContainer;
-#endif
+#endif  /* !__IIG */
+
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+
+/*
+ * DRIVERKIT_ macros below can be used to describe the ownership semantics
+ * of functions handling subclasses of OSObject.
+ * The attributes propagate with inheritance, but can be overriden.
+ * New versions of the Clang Static Analyzer can use this knowledge to
+ * check the code for leaks or uses-after-free.
+ */
+
+
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+
 
 class IIG_SERIALIZABLE OSData;
 class IIG_SERIALIZABLE OSNumber;
@@ -120,17 +135,19 @@ class IIG_SERIALIZABLE OSString;
 class IIG_SERIALIZABLE OSBoolean;
 class IIG_SERIALIZABLE OSDictionary;
 class IIG_SERIALIZABLE OSArray;
+class IIG_SERIALIZABLE OSSet;
+class IIG_SERIALIZABLE OSOrderedSet;
 
 class OSMetaClass;
 class IODispatchQueue;
 typedef char IODispatchQueueName[256];
 
 #if __IIG
-/* OSObject.iig:160-162 */
+/* OSObject.iig:273-275 */
 #endif /* __IIG */
 
 
-/* source class OSObject OSObject.iig:163-193 */
+/* source class OSObject OSObject.iig:276-306 */
 
 #if __DOCUMENTATION__
 #define KERNEL IIG_KERNEL
@@ -168,7 +185,7 @@ public:
 #undef KERNEL
 #else /* __DOCUMENTATION__ */
 
-/* generated class OSObject OSObject.iig:163-193 */
+/* generated class OSObject OSObject.iig:276-306 */
 
 #define OSObject_SetDispatchQueue_ID            0xe608ae8273dae1bcULL
 #define OSObject_CopyDispatchQueue_ID            0x95115b48fd29f7c9ULL
@@ -193,13 +210,13 @@ public:\
 \
     kern_return_t\
     SetDispatchQueue(\
-        const IODispatchQueueName name,\
+        const char * name,\
         IODispatchQueue * queue,\
         OSDispatchMethod supermethod = NULL);\
 \
     kern_return_t\
     CopyDispatchQueue(\
-        const IODispatchQueueName name,\
+        const char * name,\
         IODispatchQueue ** queue,\
         OSDispatchMethod supermethod = NULL);\
 \
@@ -259,10 +276,16 @@ public:\
 
 #endif /* !__DOCUMENTATION__ */
 
-/* OSObject.iig:195- */
+/* OSObject.iig:308- */
 
 #define DEFN(classname, name)                                       \
 name ## _Impl(classname ## _ ## name ## _Args)
+
+/*
+ * Use of the IMPL macro is discouraged and should be replaced by a normal c++
+ * method implementation (with the all method arguments) and the name of the method
+ * given a suffix '_Impl'
+ */
 
 #define IMPL(classname, name)                                       \
 classname :: DEFN(classname, name)

@@ -1,6 +1,6 @@
-/* iig(DriverKit-73.140.1) generated from IOUSBHostInterface.iig */
+/* iig(DriverKit-400.0.2) generated from IOUSBHostInterface.iig */
 
-/* IOUSBHostInterface.iig:1-39 */
+/* IOUSBHostInterface.iig:1-44 */
 /*
  * Copyright (c) 2018-2019 Apple Inc. All rights reserved.
  *
@@ -32,7 +32,12 @@
 #ifndef _IOKIT_IOUSBHOSTINTERFACE_H
 #define _IOKIT_IOUSBHOSTINTERFACE_H
 
+#include <TargetConditionals.h>
+#if TARGET_OS_DRIVERKIT
 #include <USBDriverKit/AppleUSBDefinitions.h>
+#else
+#include <IOKit/usb/AppleUSBDefinitions.h>
+#endif
 #include <DriverKit/OSAction.h>  /* .iig include */
 #include <DriverKit/IOService.h>  /* .iig include */
 #include <DriverKit/IOMemoryDescriptor.h>  /* .iig include */
@@ -40,7 +45,7 @@
 #include <USBDriverKit/IOUSBHostDevice.h>  /* .iig include */
 #include <DriverKit/IOBufferMemoryDescriptor.h>  /* .iig include */
 
-/* source class IOUSBHostInterface IOUSBHostInterface.iig:40-260 */
+/* source class IOUSBHostInterface IOUSBHostInterface.iig:45-265 */
 
 #if __DOCUMENTATION__
 #define KERNEL IIG_KERNEL
@@ -266,7 +271,7 @@ public:
 #undef KERNEL
 #else /* __DOCUMENTATION__ */
 
-/* generated class IOUSBHostInterface IOUSBHostInterface.iig:40-260 */
+/* generated class IOUSBHostInterface IOUSBHostInterface.iig:45-265 */
 
 #define IOUSBHostInterface__GetInterfaceDescriptorHeader_ID            0x9434ede8968ad899ULL
 #define IOUSBHostInterface_Open_ID            0xe1d4ddd5e2cbe425ULL
@@ -560,7 +565,7 @@ public:
 
 #if !KERNEL
 
-class IOUSBHostInterfaceInterface : public OSInterface
+class  IOUSBHostInterfaceInterface : public OSInterface
 {
 public:
     virtual const IOUSBConfigurationDescriptor *
@@ -605,6 +610,48 @@ public:
     AbortDeviceRequests(IOOptionBits options,
         IOReturn withError) = 0;
 
+    const IOUSBConfigurationDescriptor *
+    CopyConfigurationDescriptor_Call()  { return CopyConfigurationDescriptor(); };\
+
+    const IOUSBInterfaceDescriptor *
+    GetInterfaceDescriptor_Call(const IOUSBConfigurationDescriptor * configurationDescriptor)  { return GetInterfaceDescriptor(configurationDescriptor); };\
+
+    const IOUSBStringDescriptor *
+    CopyStringDescriptor_Call(uint8_t index,
+        uint16_t languageID)  { return CopyStringDescriptor(index, languageID); };\
+
+    const IOUSBStringDescriptor *
+    CopyStringDescriptor_Call(uint8_t index)  { return CopyStringDescriptor(index); };\
+
+    kern_return_t
+    CreateIOBuffer_Call(IOOptionBits options,
+        uint64_t capacity,
+        IOBufferMemoryDescriptor ** buffer)  { return CreateIOBuffer(options, capacity, buffer); };\
+
+    kern_return_t
+    AsyncDeviceRequest_Call(uint8_t bmRequestType,
+        uint8_t bRequest,
+        uint16_t wValue,
+        uint16_t wIndex,
+        uint16_t wLength,
+        IOMemoryDescriptor * dataBuffer,
+        OSAction * completion,
+        uint32_t completionTimeoutMs)  { return AsyncDeviceRequest(bmRequestType, bRequest, wValue, wIndex, wLength, dataBuffer, completion, completionTimeoutMs); };\
+
+    kern_return_t
+    DeviceRequest_Call(uint8_t bmRequestType,
+        uint8_t bRequest,
+        uint16_t wValue,
+        uint16_t wIndex,
+        uint16_t wLength,
+        IOMemoryDescriptor * dataBuffer,
+        uint16_t * bytesTransferred,
+        uint32_t completionTimeoutMs)  { return DeviceRequest(bmRequestType, bRequest, wValue, wIndex, wLength, dataBuffer, bytesTransferred, completionTimeoutMs); };\
+
+    kern_return_t
+    AbortDeviceRequests_Call(IOOptionBits options,
+        IOReturn withError)  { return AbortDeviceRequests(options, withError); };\
+
 };
 
 struct IOUSBHostInterface_IVars;
@@ -618,12 +665,21 @@ class IOUSBHostInterface : public IOService, public IOUSBHostInterfaceInterface
 
 #if !KERNEL
 public:
+#ifdef IOUSBHostInterface_DECLARE_IVARS
+IOUSBHostInterface_DECLARE_IVARS
+#else /* IOUSBHostInterface_DECLARE_IVARS */
     union
     {
         IOUSBHostInterface_IVars * ivars;
         IOUSBHostInterface_LocalIVars * lvars;
     };
+#endif /* IOUSBHostInterface_DECLARE_IVARS */
 #endif /* !KERNEL */
+
+#if !KERNEL
+    static OSMetaClass *
+    sGetMetaClass() { return gIOUSBHostInterfaceMetaClass; };
+#endif /* KERNEL */
 
     using super = IOService;
 
@@ -638,10 +694,10 @@ public:
 
 #endif /* !__DOCUMENTATION__ */
 
-/* IOUSBHostInterface.iig:262-263 */
+/* IOUSBHostInterface.iig:267-268 */
 
 
-/* IOUSBHostInterface.iig:270- */
+/* IOUSBHostInterface.iig:275- */
 
 #endif /* ! _IOKIT_IOUSBHOSTINTERFACE_H */
 

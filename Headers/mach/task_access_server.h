@@ -25,7 +25,10 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-	extern int mig_strncpy_zerofill(char *dest, const char *src, int len) __attribute__((weak_import));
+#ifndef __MIG_STRNCPY_ZEROFILL_FORWARD_TYPE_DECLS_CSTRING_ATTR
+#define __MIG_STRNCPY_ZEROFILL_FORWARD_TYPE_DECLS_CSTRING_COUNTEDBY_ATTR(C) __unsafe_indexable
+#endif
+	extern int mig_strncpy_zerofill(char * dest, const char * src, int len) __attribute__((weak_import));
 #ifdef __cplusplus
 }
 #endif
@@ -41,7 +44,7 @@ extern "C" {
 #define FUNCTION_PTR_T
 typedef void (*function_ptr_t)(mach_port_t, char *, mach_msg_type_number_t);
 typedef struct {
-        char            *name;
+        char            * name;
         function_ptr_t  function;
 } function_table_entry;
 typedef function_table_entry   *function_table_t;
@@ -49,9 +52,10 @@ typedef function_table_entry   *function_table_t;
 #endif /* AUTOTEST */
 
 #ifndef	task_access_MSG_COUNT
-#define	task_access_MSG_COUNT	2
+#define	task_access_MSG_COUNT	3
 #endif	/* task_access_MSG_COUNT */
 
+#include <Availability.h>
 #include <mach/std_types.h>
 #include <mach/mig.h>
 #include <mach/mig.h>
@@ -95,6 +99,23 @@ kern_return_t find_code_signature
 	int32_t new_pid
 );
 
+/* Routine check_task_access_with_flavor */
+#ifdef	mig_external
+mig_external
+#else
+extern
+#endif	/* mig_external */
+MIG_SERVER_ROUTINE
+kern_return_t check_task_access_with_flavor
+(
+	mach_port_t task_access_port,
+	int32_t calling_pid,
+	uint32_t calling_gid,
+	int32_t target_pid,
+	mach_task_flavor_t flavor,
+	audit_token_t caller_cred
+);
+
 #ifdef	mig_external
 mig_external
 #else
@@ -120,8 +141,8 @@ extern const struct task_access_subsystem {
 	mach_msg_id_t	end;	/* Max routine number + 1 */
 	unsigned int	maxsize;	/* Max msg size */
 	vm_address_t	reserved;	/* Reserved */
-	struct routine_descriptor	/*Array of routine descriptors */
-		routine[2];
+	struct routine_descriptor	/* Array of routine descriptors */
+		routine[3];
 } task_access_subsystem;
 
 /* typedefs for all requests */
@@ -154,6 +175,21 @@ extern const struct task_access_subsystem {
 #ifdef  __MigPackStructs
 #pragma pack(pop)
 #endif
+
+#ifdef  __MigPackStructs
+#pragma pack(push, 4)
+#endif
+	typedef struct {
+		mach_msg_header_t Head;
+		NDR_record_t NDR;
+		int32_t calling_pid;
+		uint32_t calling_gid;
+		int32_t target_pid;
+		mach_task_flavor_t flavor;
+	} __Request__check_task_access_with_flavor_t __attribute__((unused));
+#ifdef  __MigPackStructs
+#pragma pack(pop)
+#endif
 #endif /* !__Request__task_access_subsystem__defined */
 
 
@@ -164,6 +200,7 @@ extern const struct task_access_subsystem {
 union __RequestUnion__task_access_subsystem {
 	__Request__check_task_access_t Request_check_task_access;
 	__Request__find_code_signature_t Request_find_code_signature;
+	__Request__check_task_access_with_flavor_t Request_check_task_access_with_flavor;
 };
 #endif /* __RequestUnion__task_access_subsystem__defined */
 /* typedefs for all replies */
@@ -194,6 +231,18 @@ union __RequestUnion__task_access_subsystem {
 #ifdef  __MigPackStructs
 #pragma pack(pop)
 #endif
+
+#ifdef  __MigPackStructs
+#pragma pack(push, 4)
+#endif
+	typedef struct {
+		mach_msg_header_t Head;
+		NDR_record_t NDR;
+		kern_return_t RetCode;
+	} __Reply__check_task_access_with_flavor_t __attribute__((unused));
+#ifdef  __MigPackStructs
+#pragma pack(pop)
+#endif
 #endif /* !__Reply__task_access_subsystem__defined */
 
 
@@ -204,13 +253,15 @@ union __RequestUnion__task_access_subsystem {
 union __ReplyUnion__task_access_subsystem {
 	__Reply__check_task_access_t Reply_check_task_access;
 	__Reply__find_code_signature_t Reply_find_code_signature;
+	__Reply__check_task_access_with_flavor_t Reply_check_task_access_with_flavor;
 };
 #endif /* __ReplyUnion__task_access_subsystem__defined */
 
 #ifndef subsystem_to_name_map_task_access
 #define subsystem_to_name_map_task_access \
     { "check_task_access", 27000 },\
-    { "find_code_signature", 27001 }
+    { "find_code_signature", 27001 },\
+    { "check_task_access_with_flavor", 27002 }
 #endif
 
 #ifdef __AfterMigServerHeader

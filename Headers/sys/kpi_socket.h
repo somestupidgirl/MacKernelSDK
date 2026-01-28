@@ -40,11 +40,10 @@
 #include <sys/types.h>
 #include <sys/kernel_types.h>
 #include <sys/socket.h>
+#include <sys/ioccom.h>
 
 #include <Availability.h>
-#ifndef __NKE_API_DEPRECATED
-#define __NKE_API_DEPRECATED
-#endif
+#define __NKE_API_DEPRECATED __API_DEPRECATED("Network Kernel Extension KPI is deprecated", macos(10.4, 10.15))
 
 __BEGIN_DECLS
 
@@ -96,7 +95,7 @@ typedef void (*sock_upcall)(socket_t so, void *cookie, int waitf);
  *               socket for tracking the connection.
  *       @result 0 on success otherwise the errno error.
  */
-extern errno_t sock_accept(socket_t so, struct sockaddr *from, int fromlen,
+extern errno_t sock_accept(socket_t so, struct sockaddr *__sized_by(fromlen) from, int fromlen,
     int flags, sock_upcall callback, void *cookie, socket_t *new_so)
 __NKE_API_DEPRECATED;
 
@@ -138,7 +137,7 @@ __NKE_API_DEPRECATED;
  *       @param peernamelen Length of storage for the peer name.
  *       @result 0 on success otherwise the errno error.
  */
-extern errno_t sock_getpeername(socket_t so, struct sockaddr *peername,
+extern errno_t sock_getpeername(socket_t so, struct sockaddr *__sized_by(peernamelen) peername,
     int peernamelen)
 __NKE_API_DEPRECATED;
 
@@ -151,7 +150,7 @@ __NKE_API_DEPRECATED;
  *       @param socknamelen Length of storage for the socket name.
  *       @result 0 on success otherwise the errno error.
  */
-extern errno_t sock_getsockname(socket_t so, struct sockaddr *sockname,
+extern errno_t sock_getsockname(socket_t so, struct sockaddr *__sized_by(socknamelen) sockname,
     int socknamelen)
 __NKE_API_DEPRECATED;
 
@@ -177,7 +176,7 @@ __NKE_API_DEPRECATED;
  *       @param argp The argument.
  *       @result 0 on success otherwise the errno error.
  */
-extern errno_t sock_ioctl(socket_t so, unsigned long request, void *argp)
+extern errno_t sock_ioctl(socket_t so, unsigned long request, void *__sized_by(IOCPARM_LEN(request)) argp)
 __NKE_API_DEPRECATED;
 
 /*!
@@ -278,6 +277,7 @@ extern errno_t sock_sendmbuf(socket_t so, const struct msghdr *msg, mbuf_t data,
     int flags, size_t *sentlen)
 __NKE_API_DEPRECATED;
 
+
 /*!
  *       @function sock_shutdown
  *       @discussion Shutdown one or both directions of a connection. See
@@ -320,6 +320,29 @@ __NKE_API_DEPRECATED;
 extern void sock_close(socket_t so)
 __NKE_API_DEPRECATED;
 
+/*
+ *       @function sock_retain
+ *       @discussion Prevents the socket from closing
+ *       @param so The socket to close.  Increment a retain count on the
+ *               socket, preventing it from being closed when sock_close is
+ *               called. This is used when a File Descriptor is passed (and
+ *               closed) from userland and the kext wants to keep ownership of
+ *               that socket. It is used in conjunction with
+ *               sock_release(socket_t so).
+ */
+extern void sock_retain(socket_t so)
+__NKE_API_DEPRECATED;
+
+/*
+ *       @function sock_release
+ *       @discussion Decrement the retain count and close the socket if the
+ *               retain count reaches zero.
+ *       @param so The socket to release. This is used to release ownership
+ *               on a socket acquired with sock_retain. When the last retain
+ *               count is reached, this will call sock_close to close the socket.
+ */
+extern void sock_release(socket_t so)
+__NKE_API_DEPRECATED;
 
 /*!
  *       @function sock_setpriv
@@ -372,4 +395,5 @@ __NKE_API_DEPRECATED;
 
 
 __END_DECLS
+#undef __NKE_API_DEPRECATED
 #endif /* __KPI_SOCKET__ */

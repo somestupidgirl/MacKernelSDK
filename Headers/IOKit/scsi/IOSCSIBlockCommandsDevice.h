@@ -49,6 +49,7 @@ enum
 	kMediaStateLocked 	= 1
 };
 
+#define kIOStorageFeatureUnmapCapable        "UnmapCapable"
 
 //-----------------------------------------------------------------------------
 //	Includes
@@ -83,7 +84,7 @@ class SCSIBlockCommands;
  @superclass IOSCSIPrimaryCommandsDevice
  @discussion Implementation of the T10 device Block Commands device.
  */
-class IOSCSIBlockCommandsDevice : public IOSCSIPrimaryCommandsDevice
+class __exported IOSCSIBlockCommandsDevice : public IOSCSIPrimaryCommandsDevice
 {
 
 	OSDeclareAbstractStructors ( IOSCSIBlockCommandsDevice )
@@ -94,6 +95,8 @@ private:
 												 UInt8					modePageControlValue );
 
 	static void				AsyncReadWriteComplete ( SCSITaskIdentifier	completedTask );
+
+    static void             AbortPMTransition ( thread_call_param_t whichDevice );
 
 protected:
 
@@ -116,6 +119,7 @@ protected:
         UInt8               fLBPRZ;
 		bool				fUnmapAllowed;
         bool                fUseWriteSame;
+        thread_call_t       fPMAbortThread;
 	};
     IOSCSIBlockCommandsDeviceExpansionData * fIOSCSIBlockCommandsDeviceReserved;
 
@@ -158,6 +162,8 @@ protected:
 	// Device requires START_STOP_UNIT for ejects, regardless if PREVENT_ALLOW_MEIDUMREMOVAL
 	// failed. 
 	#define fRequiresEjectWithStartStopUnit fIOSCSIBlockCommandsDeviceReserved->fRequiresEjectWithStartStopUnit
+
+    #define fPMAbortThread fIOSCSIBlockCommandsDeviceReserved->fPMAbortThread
 
 private:
 	/* OBSOLETE. Use IOSCSIPrimaryCommandsDevice::Get/SetANSIVersion */

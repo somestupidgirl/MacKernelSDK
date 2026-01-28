@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2008-2017 Apple Inc. All rights reserved.
+ * Copyright (c) 2008-2023 Apple Inc. All rights reserved.
  *
  * @APPLE_OSREFERENCE_LICENSE_HEADER_START@
  *
@@ -49,9 +49,8 @@
 #include <mach/vm_types.h>
 
 #include <Availability.h>
-#ifndef __NKE_API_DEPRECATED
-#define __NKE_API_DEPRECATED
-#endif
+#define __NKE_API_DEPRECATED __API_DEPRECATED("Network Kernel Extension KPI is deprecated", macos(10.4, 10.15.4))
+
 
 /*!
  *       @enum mbuf_flags_t
@@ -481,7 +480,7 @@ __NKE_API_DEPRECATED;
  *                   smaller during subsequent requests.
  */
 extern errno_t mbuf_getcluster(mbuf_how_t how, mbuf_type_t type, size_t size,
-    mbuf_t *mbuf);
+    mbuf_t *mbuf)
 __NKE_API_DEPRECATED;
 
 /*!
@@ -1227,6 +1226,7 @@ __NKE_API_DEPRECATED;
 extern u_int32_t mbuf_get_minclsize(void)
 __NKE_API_DEPRECATED;
 
+
 /*!
  *       @function mbuf_clear_csum_performed
  *       @discussion Clears the hardware checksum flags and values.
@@ -1464,4 +1464,5 @@ __NKE_API_DEPRECATED;
 }
 
 __END_DECLS
+#undef __NKE_API_DEPRECATED
 #endif /* __KPI_MBUF__ */

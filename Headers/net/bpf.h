@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2000-2018 Apple Inc. All rights reserved.
+ * Copyright (c) 2000-2022 Apple Inc. All rights reserved.
  *
  * @APPLE_OSREFERENCE_LICENSE_HEADER_START@
  *
@@ -76,12 +76,14 @@
 
 #ifndef _NET_BPF_H_
 #define _NET_BPF_H_
+
+#include <stdint.h>
+
 #include <sys/param.h>
 #include <sys/appleapiopts.h>
 #include <sys/types.h>
 #include <sys/time.h>
 #include <sys/cdefs.h>
-#include <stdint.h>
 
 
 #include <sys/kernel_types.h>
@@ -157,6 +159,8 @@ struct bpf_version {
 	u_short bv_major;
 	u_short bv_minor;
 };
+
+
 #if defined(__LP64__)
 #include <sys/_types/_timeval32.h>
 
@@ -190,6 +194,7 @@ struct bpf_version {
 #define BIOCSDLT        _IOW('B',120, u_int)
 #define BIOCGDLTLIST    _IOWR('B',121, struct bpf_dltlist)
 #define BIOCSETFNR      _IOW('B', 126, struct bpf_program)
+
 /*
  * Structure prepended to each packet.
  */
@@ -1195,6 +1200,11 @@ struct bpf_hdr {
 #define         BPF_TXA         0x80
 
 /*
+ * Number of scratch memory words (for BPF_LD|BPF_MEM and BPF_ST).
+ */
+#define BPF_MEMWORDS 16
+
+/*
  * The instruction data structure.
  */
 struct bpf_insn {
@@ -1227,6 +1237,7 @@ struct bpf_dltlist {
 #pragma pack()
 
 
+
 #ifndef BPF_TAP_MODE_T
 #define BPF_TAP_MODE_T
 /*!
@@ -1248,7 +1259,7 @@ enum {
  *       @typedef bpf_tap_mode
  *       @abstract Mode for tapping. BPF_MODE_DISABLED/BPF_MODE_INPUT_OUTPUT etc.
  */
-typedef u_int32_t bpf_tap_mode;
+typedef uint32_t bpf_tap_mode;
 #endif /* !BPF_TAP_MODE_T */
 
 /*!
@@ -1329,7 +1340,7 @@ extern errno_t  bpf_attach(ifnet_t interface, u_int32_t data_link_type,
  *       @param header_len If the header was specified, the length of the header.
  */
 extern void bpf_tap_in(ifnet_t interface, u_int32_t dlt, mbuf_t packet,
-    void *header, size_t header_len);
+    void *__sized_by(header_len) header, size_t header_len);
 
 /*!
  *       @function bpf_tap_out
@@ -1343,12 +1354,37 @@ extern void bpf_tap_in(ifnet_t interface, u_int32_t dlt, mbuf_t packet,
  *       @param header_len If the header was specified, the length of the header.
  */
 extern void bpf_tap_out(ifnet_t interface, u_int32_t dlt, mbuf_t packet,
-    void *header, size_t header_len);
+    void *__sized_by(header_len) header, size_t header_len);
 
-
-/*
- * Number of scratch memory words (for BPF_LD|BPF_MEM and BPF_ST).
+#if SKYWALK
+/*!
+ *       @function bpf_tap_packet_in
+ *       @discussion Call this function when your interface receives a
+ *               packet. This function will check if any bpf devices need a
+ *               a copy of the packet.
+ *       @param interface The interface the packet was received on.
+ *       @param dlt The data link type of the packet.
+ *       @param packet The packet received.
+ *       @param header An optional pointer to a header that will be prepended.
+ *       @param header_len If the header was specified, the length of the header.
  */
-#define BPF_MEMWORDS 16
+extern void bpf_tap_packet_in(ifnet_t interface, u_int32_t dlt,
+    kern_packet_t packet, void *__sized_by(header_len) header, size_t header_len);
+
+/*!
+ *       @function bpf_tap_packet_out
+ *       @discussion Call this function when your interface transmits a
+ *               packet. This function will check if any bpf devices need a
+ *               a copy of the packet.
+ *       @param interface The interface the packet was or will be transmitted on.
+ *       @param dlt The data link type of the packet.
+ *       @param packet The packet received.
+ *       @param header An optional pointer to a header that will be prepended.
+ *       @param header_len If the header was specified, the length of the header.
+ */
+extern void bpf_tap_packet_out(ifnet_t interface, u_int32_t dlt,
+    kern_packet_t packet, void *__sized_by(header_len) header, size_t header_len);
+
+#endif /* SKYWALK */
 
 #endif /* _NET_BPF_H_ */
